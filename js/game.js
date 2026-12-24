@@ -1,0 +1,409 @@
+// Game orchestration: fixed-timestep loop, spawning, collisions, effects,
+// ranks, modes, parallax background and the animated menu demo.
+import { CONFIG, FOODS, RANKS, CHARACTERS, ACHIEVEMENTS } from './config.js';
+import { Snake } from './snake.js';
+import { ObstaclePair, fairGap, nextGapCenter } from './obstacles.js';
+import { FoodItem, pickFoodType } from './food.js';
+import { Particles } from './particles.js';
+import { clamp, circleRectHit, seededRng, dateSeed, dateKey } from './physics.js';
+
+const W = CONFIG.world.width, H = CONFIG.world.height, GROUND = CONFIG.world.groundHeight;
+const STEP = 1 / 120; // fixed physics timestep, independent of refresh rate
+
+export class Game {
+  constructor(canvas, { storage, i18n, audio, ui }) {
+    this.canvas = canvas; this.ctx = canvas.getContext('2d');
+    this.storage = storage; this.i18n = i18n; this.audio = audio; this.ui = ui;
+    this.particles = new Particles();
+    this.state = 'menu'; // menu | ready | playing | paused | dying | over
+    this.mode = 'classic';
+    this.time = 0; this.accumulator = 0; this.lastTs = 0;
+    this.scroll = 0; this.frameEma = 16;
+    this.snow = Array.from({ length: 130 }, () => ({
+      x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.6, v: 24 + Math.random() * 55, ph: Math.random() * 6,
+    }));
+    this.setCharacter(storage.get('selectedCharacter'));
+    this.resetRun();
+    this.demoFoods = []; this.demoTimer = 0;
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state === 'playing') this.pause(true);
+    });
+    requestAnimationFrame((ts) => this.frame(ts));
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = this.canvas.getBoundingClientRect();
+    this.canvas.width = Math.max(320, Math.round(rect.width * dpr));
+    this.canvas.height = Math.round(this.canvas.width * H / W);
+  }
+  setCharacter(id) {
+    const ch = CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
+    if (this.snake) this.snake.character = ch; else this.snake = new Snake(ch);
+    this.character = ch;
+  }
+
+  resetRun() {
+    this.snake.reset();
+    this.obstacles = []; this.foods = [];
+    this.score = 0; this.beigli = 0; this.distance = 0; this.elapsed = 0;
+    this.speed = CONFIG.difficulty.startSpeed * CONFIG.modes[this.mode].speed;
+    this.spawnIn = 520; this.lastGapCenter = H * 0.45;
+    this.effects = { light: 0, invincible: 0 };
+    this.chaosGravity = 1; this.chaosTimer = 5;
+    this.rankIndex = 0; this.dyingTimer = 0; this.noiseTimer = 4;
+    this.rng = this.mode === 'daily' ? seededRng(dateSeed()) : Math.random;
+    this.particles.clear();
+  }
+  start(mode) {
+    this.mode = mode;
+    this.resetRun();
+    this.state = 'ready';
+    this.ui.showHud(); this.ui.setPaused(false);
+    this.audio.ensure(); this.audio.startMusic();
+    this.updateHud();
+  }
+  toMenu() {
+    this.state = 'menu'; this.mode = 'classic'; this.resetRun();
+    this.ui.showMenu();
+  }
+  pause(force) {
+    if (this.state === 'playing' || force) {
+      if (this.state !== 'playing' && !force) return;
+      this.state = 'paused'; this.ui.setPaused(true); this.ui.toast(`⏸ ${this.i18n.t('pause')}`);
+    } else if (this.state === 'paused') {
+      this.state = 'playing'; this.ui.setPaused(false);
+    }
+  }
+  flap() {
+    this.audio.ensure(); this.audio.startMusic();
+    if (this.state === 'ready') { this.state = 'playing'; this.ui.hideTapHint(); }
+    if (this.state !== 'playing') return;
+    this.snake.flap(this.effects.light > 0);
+    this.audio.flap(this.snake.massFactor);
+    if (this.snake.massFactor > 2.6 && Math.random() < 0.3) this.audio.strain();
+  }
+
+  // ---- spawning -----------------------------------------------------------
+  spawnObstacle() {
+    const modeCfg = CONFIG.modes[this.mode];
+    const gap = fairGap(this.snake.radius, this.beigli, modeCfg.gapBonus);
+    // Climb budget: what the current (mass-weakened) flap can cover in time.
+    const impulse = Math.max(CONFIG.physics.minFlapImpulse,
+      CONFIG.physics.flapImpulse / Math.pow(this.snake.massFactor, 0.55));
+    const travelTime = CONFIG.difficulty.obstacleSpacing / this.speed;
+    const climb = clamp(impulse * travelTime * 0.26, 100, 150);
+    this.lastGapCenter = nextGapCenter(this.lastGapCenter, gap, this.rng, climb);
+    const pair = new ObstaclePair(W + 90, this.lastGapCenter, gap, this.rng);
+    this.obstacles.push(pair);
+    // Food between this and the next obstacle; sometimes on a risky line
+    // near the gap edge so the player trades safety for points.
+    const foodCount = Math.round((1 + this.rng() * 1.6) * modeCfg.foodRate);
+    for (let i = 0; i < foodCount; i++) {
+      const fx = W + 90 + CONFIG.difficulty.obstacleSpacing * (0.32 + 0.36 * (i / Math.max(1, foodCount)));
+      const risky = this.rng() < 0.32;
+      const fy = risky
+        ? this.lastGapCenter + (this.rng() < 0.5 ? -1 : 1) * (gap / 2 - 26)
+        : clamp(this.lastGapCenter + (this.rng() * 2 - 1) * gap * 0.34, 60, H - GROUND - 50);
+      this.foods.push(new FoodItem(pickFoodType(this.rng, modeCfg.chaos), fx, fy));
+    }
+  }
+
+  // ---- eating & effects ---------------------------------------------------
+  eat(food) {
+    const def = FOODS[food.type], modeCfg = CONFIG.modes[this.mode];
+    food.eaten = true;
+    this.score += def.points;
+    const isBeigli = !['soda', 'tea', 'star'].includes(food.type);
+    if (isBeigli) this.beigli += 1;
+    if (def.massPct) this.snake.grow(def.massPct, def.massPct > 0 ? modeCfg.massGain : 1);
+    this.snake.mouthOpen = 1;
+    this.snake.setExpression(def.effect === 'tumble' ? 'dizzy' : 'stuffed', 1.1);
+    this.particles.crumbs(food.x, food.bobY, def.color);
+    if (def.points) this.particles.floatText(food.x, food.bobY - 30, `+${def.points}`, def.color === '#ffd94d' ? '#ffd94d' : '#fff');
+    this.audio.bite(); setTimeout(() => this.audio.chew(), 90);
+    if (def.points >= 50) this.audio.score();
+    switch (def.effect) {
+      case 'light': this.effects.light = def.effectSeconds; this.powerToast('power_light'); this.audio.power(); break;
+      case 'invincible': this.effects.invincible = def.effectSeconds; this.powerToast('power_invincible'); this.particles.sparkle(food.x, food.bobY); this.audio.power(); break;
+      case 'tumble': this.snake.tumble = def.effectSeconds; this.snake.vy += 190; this.powerToast('power_tumble'); this.audio.hiccup(); break;
+      case 'burp': this.snake.burpRocket(); this.particles.burpCloud(this.snake.headX + 30, this.snake.headY + 16); this.powerToast('power_burp'); this.audio.burp(); break;
+      case 'slim': this.powerToast('power_slim'); this.particles.sparkle(food.x, food.bobY); this.audio.power(); break;
+      default: break;
+    }
+    this.checkRank();
+    this.updateHud();
+  }
+  powerToast(key) { this.ui.toast(`✨ ${this.i18n.t(key)}`, 1600); }
+  checkRank() {
+    let idx = 0;
+    RANKS.forEach((r, i) => { if (this.snake.massFactor >= r.min) idx = i; });
+    if (idx > this.rankIndex) {
+      this.rankIndex = idx;
+      this.ui.rankBanner(`👑 ${this.i18n.t('rankUp')}: ${this.i18n.t(RANKS[idx].id)}!`);
+      this.particles.sparkle(this.snake.headX, this.snake.headY - 40);
+      this.audio.rankUp();
+    } else if (idx < this.rankIndex) this.rankIndex = idx;
+  }
+  get rankKey() { return RANKS[this.rankIndex].id; }
+
+  crash() {
+    if (this.state !== 'playing') return;
+    this.state = 'dying'; this.dyingTimer = 1.15;
+    this.snake.dead = true; this.snake.tumble = 1.2;
+    this.snake.setExpression('dizzy', 2);
+    this.particles.snowBurst(this.snake.headX, this.snake.headY);
+    this.audio.thud();
+  }
+  finishRun() {
+    this.state = 'over';
+    const result = {
+      score: this.score, beigli: this.beigli, massKg: this.snake.massKg,
+      distance: this.distance, rankKey: this.rankKey, mode: this.mode,
+    };
+    const { isRecord } = this.storage.recordRun({ ...result, dateKey: dateKey() });
+    result.isRecord = isRecord;
+    this.lastResult = result;
+    // Unlocks + achievements from lifetime stats.
+    const s = this.storage;
+    for (const c of CHARACTERS) {
+      if (c.unlock && s.get(c.unlock.stat) >= c.unlock.value && s.unlockCharacter(c.id)) {
+        this.ui.toast(`🐍 ${this.i18n.t(`char_${c.id}`)}!`, 3200);
+      }
+    }
+    for (const a of ACHIEVEMENTS) {
+      if (s.get(a.stat) >= a.value) s.grantAchievement(a.id);
+    }
+    if (isRecord && this.score > 0) this.audio.newRecord();
+    this.ui.showGameOver({ ...result, defeat: this.i18n.defeatMessage() });
+  }
+
+  updateHud() {
+    const powers = [];
+    if (this.effects.invincible > 0) powers.push(`⭐ ${this.i18n.t('power_invincible')} ${this.effects.invincible.toFixed(0)}s`);
+    if (this.effects.light > 0) powers.push(`🪶 ${this.i18n.t('power_light')} ${this.effects.light.toFixed(0)}s`);
+    if (this.snake.tumble > 0) powers.push(`🌀 ${this.i18n.t('power_tumble')}`);
+    this.ui.updateHud({
+      score: this.score, beigli: this.beigli, massKg: this.snake.massKg,
+      distance: this.distance, rankKey: this.rankKey, powerText: powers.join('  '),
+    });
+  }
+
+  // ---- simulation ---------------------------------------------------------
+  step(dt) {
+    this.time += dt;
+    const modeCfg = CONFIG.modes[this.mode];
+    if (this.state === 'menu') return this.stepMenu(dt);
+    if (this.state === 'paused' || this.state === 'over') { this.particles.update(dt); return; }
+
+    if (this.state === 'ready') {
+      this.scroll += 40 * dt;
+      this.snake.update(dt, { autopilotY: H * 0.45 + Math.sin(this.time * 2.2) * 26, scrollSpeed: 40 });
+      this.particles.update(dt);
+      return;
+    }
+    // playing or dying
+    this.elapsed += dt;
+    if (this.state === 'playing') {
+      this.speed = Math.min(CONFIG.difficulty.maxSpeed * modeCfg.speed,
+        this.speed + CONFIG.difficulty.speedGainPerSecond * dt);
+      this.distance += this.speed * dt / 50; // 50 px = 1 m
+      this.spawnIn -= this.speed * dt;
+      if (this.spawnIn <= 0) { this.spawnObstacle(); this.spawnIn += CONFIG.difficulty.obstacleSpacing; }
+      for (const key of Object.keys(this.effects)) this.effects[key] = Math.max(0, this.effects[key] - dt);
+      if (modeCfg.chaos) {
+        this.chaosTimer -= dt;
+        if (this.chaosTimer <= 0) {
+          this.chaosTimer = 5 + Math.random() * 5;
+          this.chaosGravity = [0.55, 0.8, 1, 1.3, 1.55][Math.floor(Math.random() * 5)];
+          this.particles.floatText(W / 2, 90, `🌀 g×${this.chaosGravity.toFixed(2)}`, '#cdb4ff');
+          this.audio.power();
+        }
+      }
+      // Occasional burp / hiccup / strain, more often when heavy.
+      this.noiseTimer -= dt;
+      if (this.noiseTimer <= 0) {
+        this.noiseTimer = Math.max(2.2, 7 - this.snake.massFactor);
+        const roll = Math.random();
+        if (roll < 0.4) this.audio.burp(); else if (roll < 0.7) this.audio.hiccup(); else this.audio.strain();
+        if (roll < 0.4) this.particles.burpCloud(this.snake.headX + 34, this.snake.headY + 14);
+      }
+      if (this.snake.massFactor > 2.2 && Math.random() < dt * 2.4) {
+        this.particles.sweat(this.snake.headX + 6, this.snake.headY - this.snake.radius);
+      }
+    }
+    const speedNow = this.state === 'dying' ? this.speed * 0.25 : this.speed;
+    this.scroll += speedNow * dt;
+    this.snake.update(dt, { gravityScale: modeCfg.gravity * this.chaosGravity, scrollSpeed: speedNow });
+    for (const o of this.obstacles) o.update(dt, speedNow);
+    for (const f of this.foods) f.update(dt, speedNow);
+    this.obstacles = this.obstacles.filter((o) => o.x + o.width > -60);
+    this.foods = this.foods.filter((f) => !f.eaten && f.x > -60);
+    this.particles.update(dt);
+
+    if (this.state === 'dying') {
+      this.dyingTimer -= dt;
+      if (this.snake.headY > H - GROUND - this.snake.headRadius) this.snake.headY = H - GROUND - this.snake.headRadius;
+      if (this.dyingTimer <= 0) this.finishRun();
+      return;
+    }
+    // Ceiling is soft; ground is fatal.
+    if (this.snake.headY < this.snake.headRadius) { this.snake.headY = this.snake.headRadius; this.snake.vy = Math.max(this.snake.vy, 0); }
+    if (this.snake.headY + this.snake.headRadius * 0.8 >= H - GROUND) return this.crash();
+    // Food pickup
+    for (const f of this.foods) {
+      const d = Math.hypot(f.x - this.snake.headX, f.bobY - this.snake.headY);
+      if (d < this.snake.headRadius + f.r * 0.85) this.eat(f);
+    }
+    // Obstacle pass + collision (head and every 3rd body point, shrunk rects)
+    for (const o of this.obstacles) {
+      if (!o.passed && o.x + o.width < this.snake.headX) {
+        o.passed = true; this.score += 5;
+        this.particles.floatText(this.snake.headX + 40, this.snake.headY - 44, '+5', '#b8f7c5');
+        this.updateHud();
+      }
+      if (o.x > this.snake.headX + 60 || o.x + o.width < this.snake.headX - 320) continue;
+      const rects = o.rects().map((r) => ({ x: r.x + 7, y: r.y, w: r.w - 14, h: r.h }));
+      let hit = false;
+      // Head + front two-thirds of the body collide; the tail tip is forgiving.
+      const collideUpTo = Math.ceil(this.snake.points.length * 0.66);
+      for (let i = 0; i < collideUpTo && !hit; i += (i === 0 ? 1 : 2)) {
+        const p = this.snake.points[i];
+        const pr = i === 0 ? this.snake.headRadius * 0.82 : this.snake.radius * 0.62;
+        for (const r of rects) if (circleRectHit(p.x, p.y, pr, r)) { hit = true; break; }
+      }
+      if (hit) {
+        if (this.effects.invincible > 0) {
+          if (!o.smashed) { o.smashed = true; this.particles.sparkle(this.snake.headX + 30, this.snake.headY); this.audio.thud(); }
+        } else return this.crash();
+      }
+    }
+    this.updateHud();
+  }
+
+  stepMenu(dt) {
+    this.scroll += 85 * dt;
+    const targetY = H * 0.42 + Math.sin(this.time * 1.7) * 95;
+    this.snake.update(dt, { autopilotY: targetY, scrollSpeed: 85 });
+    this.demoTimer -= dt;
+    if (this.demoTimer <= 0) {
+      this.demoTimer = 1.5;
+      const types = ['walnut', 'poppy', 'chestnut', 'golden', 'star'];
+      this.demoFoods.push(new FoodItem(types[Math.floor(Math.random() * types.length)], W + 60, targetY + (Math.random() * 60 - 30)));
+    }
+    for (const f of this.demoFoods) {
+      f.update(dt, 150);
+      if (Math.hypot(f.x - this.snake.headX, f.bobY - this.snake.headY) < this.snake.headRadius + f.r) {
+        f.eaten = true; this.snake.mouthOpen = 1; this.snake.setExpression('stuffed', 1);
+        this.particles.crumbs(f.x, f.bobY, f.def.color);
+        this.snake.grow(0.05);
+        if (this.snake.massFactor > 2.1) { const ch = this.snake.character; this.snake.reset(); this.snake.character = ch; }
+      }
+    }
+    this.demoFoods = this.demoFoods.filter((f) => !f.eaten && f.x > -60);
+    this.particles.update(dt);
+  }
+
+  frame(ts) {
+    requestAnimationFrame((t) => this.frame(t));
+    const frameMs = ts - (this.lastTs || ts);
+    this.lastTs = ts;
+    this.frameEma = this.frameEma * 0.95 + Math.min(frameMs, 100) * 0.05;
+    this.particles.quality = this.frameEma > 26 ? 0.45 : this.frameEma > 19 ? 0.7 : 1;
+    this.accumulator += Math.min(frameMs / 1000, 0.1);
+    while (this.accumulator >= STEP) { this.step(STEP); this.accumulator -= STEP; }
+    this.draw();
+  }
+
+  // ---- rendering ----------------------------------------------------------
+  draw() {
+    const ctx = this.ctx;
+    ctx.setTransform(this.canvas.width / W, 0, 0, this.canvas.height / H, 0, 0);
+    this.drawBackground(ctx);
+    for (const o of this.obstacles) if (o.x > -140 && o.x < W + 140) o.draw(ctx, this.time);
+    const foods = this.state === 'menu' ? this.demoFoods : this.foods;
+    for (const f of foods) if (f.x > -70 && f.x < W + 70) f.draw(ctx, this.time);
+    this.snake.draw(ctx, { invincible: this.effects.invincible > 0 });
+    this.particles.draw(ctx);
+    this.drawSnow(ctx);
+  }
+  drawBackground(ctx) {
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#16264d'); sky.addColorStop(0.55, '#2c4a7c'); sky.addColorStop(1, '#7fb2d9');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    // Stars + moon
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 60; i++) {
+      const x = (i * 167.3) % W, y = (i * 89.7) % (H * 0.55);
+      ctx.globalAlpha = 0.35 + 0.6 * Math.abs(Math.sin(this.time * 1.4 + i));
+      ctx.fillRect(x, y, 2.2, 2.2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#fdf6d8'; ctx.beginPath(); ctx.arc(W - 110, 78, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(230,220,180,.7)';
+    for (const [dx, dy, r] of [[-10, -6, 7], [12, 10, 5], [4, -16, 4]]) {
+      ctx.beginPath(); ctx.arc(W - 110 + dx, 78 + dy, r, 0, Math.PI * 2); ctx.fill();
+    }
+    this.parallaxLayer(ctx, 0.12, (x) => { // distant mountains
+      ctx.fillStyle = '#3d5a86';
+      ctx.beginPath(); ctx.moveTo(x, H - GROUND); ctx.lineTo(x + 150, 190); ctx.lineTo(x + 300, H - GROUND); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#eaf6ff';
+      ctx.beginPath(); ctx.moveTo(x + 118, 252); ctx.lineTo(x + 150, 190); ctx.lineTo(x + 182, 252);
+      ctx.lineTo(x + 162, 238); ctx.lineTo(x + 150, 254); ctx.lineTo(x + 136, 240); ctx.closePath(); ctx.fill();
+    }, 300);
+    this.parallaxLayer(ctx, 0.3, (x, i) => { // pine forest
+      const hgt = 120 + ((i * 53) % 70);
+      ctx.fillStyle = '#1d5c3d';
+      for (let k = 0; k < 3; k++) {
+        const wdt = 74 - k * 17, y = H - GROUND - k * hgt * 0.28;
+        ctx.beginPath(); ctx.moveTo(x + 40, y - hgt * 0.42); ctx.lineTo(x + 40 - wdt / 2, y); ctx.lineTo(x + 40 + wdt / 2, y); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,.75)';
+      ctx.beginPath(); ctx.arc(x + 40, H - GROUND - hgt * 0.42 - hgt * 0.4, 6, 0, Math.PI * 2); ctx.fill();
+    }, 130);
+    this.parallaxLayer(ctx, 0.55, (x, i) => { // snowy rooftops with lit windows + light strings
+      const bw = 170, bh = 74 + ((i * 37) % 40), by = H - GROUND - bh;
+      ctx.fillStyle = i % 2 ? '#5b4a68' : '#6b5570'; ctx.fillRect(x, by, bw, bh);
+      ctx.fillStyle = '#8a3b46';
+      ctx.beginPath(); ctx.moveTo(x - 10, by); ctx.lineTo(x + bw / 2, by - 46); ctx.lineTo(x + bw + 10, by); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.moveTo(x - 10, by); ctx.lineTo(x + bw / 2, by - 46); ctx.lineTo(x + bw + 10, by);
+      ctx.lineTo(x + bw - 6, by - 4); ctx.lineTo(x + bw / 2, by - 38); ctx.lineTo(x + 6, by - 4); ctx.closePath(); ctx.fill();
+      for (let rI = 0; rI < 2; rI++) for (let cI = 0; cI < 3; cI++) {
+        ctx.fillStyle = ((i + rI + cI) % 3) ? '#ffd97a' : '#3a3f58';
+        ctx.fillRect(x + 22 + cI * 52, by + 18 + rI * 34, 24, 22);
+      }
+      const cols = ['#ef476f', '#ffd60a', '#4cc9f0', '#80ed99'];
+      for (let li = 0; li <= 8; li++) {
+        const lx = x + (bw / 8) * li, ly = by + 6 + Math.sin(li / 8 * Math.PI) * 12;
+        ctx.fillStyle = cols[li % 4];
+        ctx.globalAlpha = 0.55 + 0.45 * Math.sin(this.time * 4 + li + i);
+        ctx.beginPath(); ctx.arc(lx, ly, 3.4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }, 215);
+    // Snowy ground
+    ctx.fillStyle = '#eef7ff'; ctx.fillRect(0, H - GROUND, W, GROUND);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(W * 0.25, H - GROUND + 4, 340, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(W * 0.8, H - GROUND + 2, 380, 14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(170,205,235,.8)';
+    const off = -(this.scroll % 90);
+    for (let x = off; x < W; x += 90) { ctx.beginPath(); ctx.ellipse(x + 30, H - 16, 26, 5, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+  parallaxLayer(ctx, factor, drawOne, spacing) {
+    const off = -((this.scroll * factor) % spacing);
+    const startIndex = Math.floor(this.scroll * factor / spacing);
+    for (let x = off - spacing, i = startIndex - 1; x < W + spacing; x += spacing, i++) drawOne(x, Math.abs(i));
+  }
+  drawSnow(ctx) {
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    for (const s of this.snow) {
+      s.y += s.v / 60; s.x += Math.sin(this.time * 1.6 + s.ph) * 0.35;
+      if (s.y > H) { s.y = -4; s.x = Math.random() * W; }
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
