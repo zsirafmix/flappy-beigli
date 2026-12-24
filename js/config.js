@@ -1,12 +1,17 @@
 // Flappy Beigli – central configuration.
 // Tune gameplay here; no other file needs to change for balancing.
 export const CONFIG = {
-  version: '1.5.0',
-  // Public leaderboard endpoint (PHP file on the owner's hosting, see
-  // README "Nyilvános ranglista"). Empty = not activated yet: the game
-  // shows the local list and queues submissions until an endpoint is set.
-  // Example: 'https://beigli.giraffeland.hu/leaderboard.php'
-  leaderboard: { endpoint: '', enabled: true },
+  version: '1.7.0',
+  // Public leaderboard backend: Supabase (free tier, EU Frankfurt), table
+  // public.scores, RLS = anon SELECT + INSERT only. The publishable key is
+  // public by design — it only grants what RLS allows (see README
+  // "Nyilvános ranglista"). enabled:false / empty values = local list only,
+  // submissions queue in localStorage until configured again.
+  leaderboard: {
+    supabaseUrl: 'https://dmforcrkborskzjrolhx.supabase.co',
+    publishableKey: 'sb_publishable_ZyT-onGDop2cdDWA0uhOoA_OXkpSqNq',
+    enabled: true,
+  },
   // Logical world size is ADAPTIVE (see setWorldSize below): landscape keeps
   // the tuned 960x540 proportions, portrait phones get a narrower, taller
   // world so the game fills the whole screen without stretching entities.

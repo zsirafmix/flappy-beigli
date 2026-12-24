@@ -132,6 +132,8 @@ export class UI {
   _isOwn(entry) {
     const ids = this.storage.get('submittedEntryIds') || [];
     if (entry.id != null && ids.includes(entry.id)) return true;
+    const runs = this.storage.get('submittedRuns') || [];
+    if (entry.runId && runs.includes(entry.runId)) return true;
     const mine = sanitizeName(this.storage.get('playerName')).toLowerCase();
     return !!mine && sanitizeName(entry.name).toLowerCase() === mine;
   }
