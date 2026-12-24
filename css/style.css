@@ -19,7 +19,9 @@ body {
   overflow: hidden; background: #16264d;
 }
 #stage:fullscreen { width: 100vw; height: 100vh; height: 100dvh; }
-#game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#gl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+#game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+#hud, #menu, #game-over { z-index: 2; }
 .hidden { display: none !important; }
 
 /* HUD — safe-area aware, wraps into compact rows on narrow screens */
