@@ -15,19 +15,27 @@ import {
   ENV_SEGMENTS,
 } from './models3d.js';
 
+// Precision rule (ANGLE/SwiftShader strictness): the vertex stage defaults
+// to highp float, the fragment stage declares mediump. Any uniform or
+// varying declared in BOTH stages must carry the SAME precision qualifier
+// in both, or ANGLE refuses to link ("Precisions of uniform 'uTime'
+// differ between VERTEX and FRAGMENT shaders" — seen live in v1.5.1,
+// which silently dropped the renderer to the simplified shader).
+// Shared uniforms/varyings are therefore explicitly mediump in both
+// stages; vertex-only matrices/positions stay highp for accuracy.
 const LIT_VERT = `
 attribute vec3 aPos;
 attribute vec3 aNormal;
 attribute vec4 aColor;
 attribute vec2 aUv;
-uniform mat4 uMVP;
-uniform mat4 uModel;
-uniform float uTime;
-uniform float uWave;
-varying vec4 vColor;
-varying vec2 vUv;
-varying vec3 vNormal;
-varying vec3 vWorld;
+uniform highp mat4 uMVP;
+uniform highp mat4 uModel;
+uniform mediump float uTime;
+uniform mediump float uWave;
+varying mediump vec4 vColor;
+varying mediump vec2 vUv;
+varying mediump vec3 vNormal;
+varying mediump vec3 vWorld;
 void main() {
   vec3 p = aPos;
   if (uWave > 0.0) {
@@ -54,17 +62,17 @@ uniform float uSpec;
 uniform float uShininess;
 uniform float uSky;
 uniform float uSparkle;
-uniform float uTime;
+uniform mediump float uTime;
 uniform vec3 uCamPos;
 uniform vec3 uLightDir;
 uniform vec3 uWarmPos;
 uniform vec3 uWarmColor;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
-varying vec4 vColor;
-varying vec2 vUv;
-varying vec3 vNormal;
-varying vec3 vWorld;
+varying mediump vec4 vColor;
+varying mediump vec2 vUv;
+varying mediump vec3 vNormal;
+varying mediump vec3 vWorld;
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -74,7 +82,11 @@ void main() {
   vec4 base = vColor;
   if (uTexMix > 0.0) {
     vec4 tex = texture2D(uTex, vUv);
-    base = mix(base, vec4(tex.rgb, base.a), uTexMix);
+    // Texture alpha MUST modulate the result: the glow sprite is white
+    // rgb with a radial alpha gradient, so ignoring tex.a (as before)
+    // rendered moon/food/invincibility glows as opaque white squares.
+    // All other textures are fully opaque, so this is a no-op for them.
+    base = mix(base, vec4(tex.rgb, base.a * tex.a), uTexMix);
   }
   base.rgb *= uColor;
   vec3 n = normalize(vNormal);
@@ -122,16 +134,19 @@ const POINT_VERT = `
 attribute vec3 aPos;
 attribute vec4 aColor;
 attribute float aSize;
-uniform mat4 uMVP;
-uniform float uTime;
-uniform float uPixelRatio;
-uniform float uTwinkle;
-varying vec4 vColor;
+uniform highp mat4 uMVP;
+uniform mediump float uTime;
+uniform mediump float uPixelRatio;
+uniform mediump float uTwinkle;
+varying mediump vec4 vColor;
 void main() {
   vec4 mv = uMVP * vec4(aPos, 1.0);
   float tw = 1.0;
   if (uTwinkle > 0.5) tw = 0.72 + 0.28 * sin(uTime * 3.4 + aColor.a * 47.0);
-  vColor = vec4(aColor.rgb, tw);
+  // In twinkle mode aColor.a encodes the twinkle phase, so alpha comes
+  // from tw; otherwise aColor.a is the real per-point alpha (snow,
+  // particles, smoke fade) and must reach the fragment stage.
+  vColor = vec4(aColor.rgb, uTwinkle > 0.5 ? tw : aColor.a);
   float size = aSize * uPixelRatio * (620.0 / max(60.0, -mv.z));
   gl_PointSize = clamp(size, 1.0, 64.0 * uPixelRatio);
   gl_Position = mv;
@@ -139,8 +154,8 @@ void main() {
 
 const POINT_FRAG = `
 precision mediump float;
-uniform float uAlpha;
-varying vec4 vColor;
+uniform mediump float uAlpha;
+varying mediump vec4 vColor;
 void main() {
   vec2 d = gl_PointCoord - vec2(0.5);
   float fall = smoothstep(0.5, 0.08, length(d));
@@ -165,15 +180,18 @@ uniform vec3 uCamPos;
 uniform vec3 uLightDir;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
-varying vec4 vColor;
-varying vec2 vUv;
-varying vec3 vNormal;
-varying vec3 vWorld;
+varying mediump vec4 vColor;
+varying mediump vec2 vUv;
+varying mediump vec3 vNormal;
+varying mediump vec3 vWorld;
 void main() {
   vec4 base = vColor;
   if (uTexMix > 0.0) {
     vec4 tex = texture2D(uTex, vUv);
-    base = mix(base, vec4(tex.rgb, base.a), uTexMix);
+    // Same texture-alpha rule as the full shader: glow sprites must fade
+    // out at the edges even on the simplified fallback path (no white
+    // squares ever).
+    base = mix(base, vec4(tex.rgb, base.a * tex.a), uTexMix);
   }
   base.rgb *= uColor;
   vec3 col;
@@ -195,6 +213,12 @@ void main() {
   if (alpha < 0.012) discard;
   gl_FragColor = vec4(col, alpha);
 }`;
+
+// uTime is mediump in both stages (see precision note above). On true
+// fp16 mediump hardware a raw seconds counter loses phase precision
+// after a few minutes, so wrap it at 40*pi: every sin(uTime*k) in the
+// shaders (k = 0.7, 1.15, 3.0, 3.4) is periodic with that period.
+const TIME_WRAP = 40 * Math.PI;
 
 export const DEBUG_3D = typeof window !== 'undefined' && window.location
   ? new URLSearchParams(window.location.search).has('debug3d') : false;
@@ -320,6 +344,7 @@ export class GlRenderer {
       try {
         this.lit = this._program(LIT_VERT, LIT_FRAG, litAttribs, litUniforms);
         this.diagnostics.simpleShader = false;
+        this.diagnostics.shaderError = '';
       } catch (err) {
         // Strict driver rejected the full fragment shader: keep 3D alive
         // with the simplified shader instead of dropping to 2D.
@@ -733,7 +758,7 @@ export class GlRenderer {
     upload(A.aColor, this.pointBuffers.col, col, 4);
     upload(A.aSize, this.pointBuffers.size, size, 1);
     gl.uniformMatrix4fv(U.uMVP, false, m4Mul(this.viewProj, model || m4Identity()));
-    gl.uniform1f(U.uTime, this.time || 0);
+    gl.uniform1f(U.uTime, (this.time || 0) % TIME_WRAP);
     gl.uniform1f(U.uPixelRatio, this.pixelRatio || 1);
     gl.uniform1f(U.uTwinkle, twinkle ? 1 : 0);
     gl.uniform1f(U.uAlpha, alpha);
@@ -750,7 +775,9 @@ export class GlRenderer {
     const m = m4Basis(this.camRight, this.camUp, [0, 0, 1], [x, y, z], scale);
     this._drawBuffers(this.prims.plane, m, {
       tex: 'glow', color, alpha, additive: true, depthWrite: false,
-      emissive: 0.9, doubleSide: true,
+      // Tint the emissive term too, otherwise the default white emissive
+      // washes the glow colour out toward a white blob.
+      emissive: 0.9, emissiveColor: color, doubleSide: true,
     });
   }
 
@@ -826,7 +853,7 @@ export class GlRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.lit.prog);
     const U = this.lit.uniform;
-    gl.uniform1f(U.uTime, time);
+    gl.uniform1f(U.uTime, time % TIME_WRAP);
     gl.uniform3f(U.uCamPos, eye[0], eye[1], eye[2]);
     gl.uniform3f(U.uLightDir, 0.42, 0.78, 0.46);
     gl.uniform3f(U.uWarmPos, W * 0.72, 70, 190);
