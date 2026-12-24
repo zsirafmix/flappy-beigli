@@ -64,7 +64,7 @@
   "food_soda": "Szódavíz",
   "food_tea": "Emésztést segítő tea",
   "food_star": "Karácsonyi csillag",
-  "rulesText": "Kattintás / szóköz / felfelé nyíl / érintés: szárnycsapás. Minden bejgli hizlal: hosszabb, vastagabb és ügyetlenebb leszel. A diós +5%, a mákos +8%, a gesztenyés +12%, az egész rúd +25% testtömeg. Az aranybejgli könnyít, a csillag sérthetetlenné tesz, a szódavíz böfögés-rakétát ad, a tea fogyaszt, az odaégett bukdácsolást okoz. Kerüld az akadályokat és a földet!",
+  "rulesText": "Kattintás / szóköz / felfelé nyíl / érintés: szárnycsapás. Minden bejgli hizlal: hosszabb, vastagabb és ügyetlenebb leszel. A diós +5%, a mákos +8%, a gesztenyés +12%, az egész rúd +25% testtömeg. Az aranybejgli könnyít, a csillag sérthetetlenné tesz, a szódavíz böfögés-rakétát ad, a tea fogyaszt, az odaégett bukdácsolást okoz. Kerüld az akadályokat és a földet! 5 életed van (❤️): ütközéskor egyet veszítesz, és rövid sérthetetlenséggel repülsz tovább — csak az ötödik ütközés vet véget a lakomának.",
   "stats": "Statisztika",
   "games": "Játékok",
   "totalBeigli": "Összes bejgli",
@@ -93,5 +93,8 @@
     "Súlyos karácsonyi következmények.",
     "Felszállási engedély megtagadva.",
     "A bejgli erősebb volt."
-  ]
+  ],
+  "lives": "Életek",
+  "lifeLost": "Elvesztettél egy életet! Maradt:",
+  "livesLost": "Elvesztett életek"
 }

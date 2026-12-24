@@ -64,7 +64,7 @@
   "food_soda": "Soda water",
   "food_tea": "Digestive tea",
   "food_star": "Christmas star",
-  "rulesText": "Click / space / ArrowUp / tap: flap. Every beigli fattens you: longer, thicker, clumsier. Walnut +5%, poppy +8%, chestnut +12%, whole roll +25% body mass. Golden beigli lightens you, the star makes you invincible, soda gives a burp rocket, tea slims you, burnt beigli makes you tumble. Avoid obstacles and the ground!",
+  "rulesText": "Click / space / ArrowUp / tap: flap. Every beigli fattens you: longer, thicker, clumsier. Walnut +5%, poppy +8%, chestnut +12%, whole roll +25% body mass. Golden beigli lightens you, the star makes you invincible, soda gives a burp rocket, tea slims you, burnt beigli makes you tumble. Avoid obstacles and the ground! You have 5 lives (❤️): a hit costs one heart and you fly on briefly invincible — only the fifth hit ends the feast.",
   "stats": "Statistics",
   "games": "Games",
   "totalBeigli": "Total beigli",
@@ -93,5 +93,8 @@
     "Heavy Christmas consequences.",
     "Takeoff permission denied.",
     "The beigli was stronger."
-  ]
+  ],
+  "lives": "Lives",
+  "lifeLost": "You lost a life! Left:",
+  "livesLost": "Lives lost"
 }
