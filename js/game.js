@@ -7,6 +7,7 @@ import { FoodItem, pickFoodType } from './food.js';
 import { Particles } from './particles.js';
 import { clamp, circleRectHit, seededRng, dateSeed, dateKey } from './physics.js';
 import { Background } from './background.js';
+import { GlRenderer } from './gl3d.js';
 
 // Logical world size is dynamic (portrait phones get a taller world), so
 // W/H/GROUND are module-level lets refreshed by resize() via setWorldSize().
@@ -16,6 +17,22 @@ const STEP = 1 / 120; // fixed physics timestep, independent of refresh rate
 export class Game {
   constructor(canvas, { storage, i18n, audio, ui }) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
+    // 3D WebGL layer under the 2D canvas (which becomes a text/flash
+    // overlay). If WebGL is unavailable the 2D renderer below is used.
+    this.glCanvas = null; this.glRenderer = null;
+    try {
+      this.glCanvas = document.getElementById('gl-canvas');
+      if (!this.glCanvas && canvas.parentNode) {
+        this.glCanvas = document.createElement('canvas');
+        this.glCanvas.id = 'gl-canvas';
+        canvas.parentNode.insertBefore(this.glCanvas, canvas);
+      }
+      if (this.glCanvas && CONFIG.graphics3d.enabled) {
+        this.glRenderer = new GlRenderer(this.glCanvas);
+      }
+    } catch { this.glRenderer = null; }
+    this.reducedMotion = typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
     this.storage = storage; this.i18n = i18n; this.audio = audio; this.ui = ui;
     this.particles = new Particles();
     this.state = 'menu'; // menu | ready | playing | paused | dying | over
@@ -46,6 +63,7 @@ export class Game {
     this.bg.resize(W, H, GROUND);
     this.canvas.width = Math.max(280, Math.round(rect.width * dpr));
     this.canvas.height = Math.max(280, Math.round(rect.height * dpr));
+    if (this.glRenderer) this.glRenderer.resize(rect.width, rect.height, this.quality);
     if (!this.snake || (oldW === W && oldH === H)) return;
     // Mid-game resize / orientation change: rescale every live entity
     // proportionally so nothing jumps out of bounds or NaNs, and pause if
@@ -431,6 +449,36 @@ export class Game {
   // ---- rendering ----------------------------------------------------------
   draw() {
     const ctx = this.ctx;
+    if (this.glRenderer && this.glRenderer.active) {
+      if (this.glCanvas) this.glCanvas.style.display = 'block';
+      const blinking = this.hitInvincible > 0 && Math.floor(this.time * 10) % 2 === 0;
+      const ok = this.glRenderer.render({
+        W, H, GROUND, scroll: this.scroll, time: this.time, dt: this.frameDt,
+        quality: this.quality, state: this.state, snake: this.snake,
+        obstacles: this.obstacles,
+        foods: this.state === 'menu' ? this.demoFoods : this.foods,
+        particles: this.particles, shake: this.shake,
+        invincible: this.effects.invincible > 0, blinking,
+        speed: this.state === 'playing' ? this.speed : 85 * CONFIG.layout.speedScale,
+        reducedMotion: this.reducedMotion,
+      });
+      if (ok) {
+        // 2D overlay: floating score text, hit flash, vignette.
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.setTransform(this.canvas.width / W, 0, 0, this.canvas.height / H, 0, 0);
+        if (this.flash > 0) {
+          const fg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.72);
+          fg.addColorStop(0, 'rgba(230,30,50,0)');
+          fg.addColorStop(1, `rgba(230,30,50,${(this.flash * 1.15).toFixed(3)})`);
+          ctx.fillStyle = fg; ctx.fillRect(-30, -30, W + 60, H + 60);
+        }
+        this.particles.draw(ctx, true);
+        this.bg.drawVignette(ctx);
+        return;
+      }
+    }
+    if (this.glCanvas) this.glCanvas.style.display = 'none';
     ctx.setTransform(this.canvas.width / W, 0, 0, this.canvas.height / H, 0, 0);
     if (this.shake > 0) {
       const m = this.shake * 22 * (this.shake / 0.45);

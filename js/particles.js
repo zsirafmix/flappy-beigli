@@ -95,8 +95,10 @@ export class Particles {
       if (t.life >= t.ttl) this.texts.splice(i, 1);
     }
   }
-  draw(ctx) {
-    for (const p of this.pool) {
+  draw(ctx, textsOnly = false) {
+    // textsOnly: 3D mode draws particle shapes in WebGL; floating score
+    // text stays on the crisp 2D overlay canvas.
+    for (const p of textsOnly ? [] : this.pool) {
       if (!p.alive) continue;
       const k = p.life / p.ttl;
       ctx.globalAlpha = p.shape === 'puff' ? (1 - k) * 0.55 : 1 - k * k;

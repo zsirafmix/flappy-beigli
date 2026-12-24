@@ -26,6 +26,11 @@ export const CONFIG = {
     waveFrequency: 6.5,
   },
   lives: { start: 5, invincibleSeconds: 2 }, // hearts per run + post-hit grace
+  graphics3d: {
+    enabled: true,        // WebGL 3D renderer; false = Canvas 2D graphics
+    maxPixelRatio: 2,     // DPR cap (adaptive quality lowers it further)
+    snowCount: 650,       // 3D snowfall flakes at full quality
+  },
   difficulty: {
     startSpeed: 185,        // px/s scroll speed
     speedGainPerSecond: 1.6,
