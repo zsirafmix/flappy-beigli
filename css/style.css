@@ -35,6 +35,7 @@ body {
   font-size: clamp(12px, 2.1vw, 17px); white-space: nowrap; backdrop-filter: blur(3px);
   display: inline-flex; align-items: center; min-height: 30px;
 }
+.chip.lives { letter-spacing: 1px; background: rgba(90, 10, 30, .78); }
 .chip.big { font-size: clamp(16px, 3vw, 24px); background: rgba(198, 40, 40, .85); }
 .chip.btn {
   pointer-events: auto; cursor: pointer; color: #fff; margin-left: auto;
