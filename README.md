@@ -1,0 +1,166 @@
+# 🥐🐍 FLAPPY BEIGLI
+
+**Egyél többet, repülj rosszabbul! — Eat more. Fly worse.**
+
+Humoros 2D böngészős játék: a Flappy Bird esetlen repülése találkozik a Snake
+növekedésével, karácsonyi környezetben. Egy falánk, mikulássapkás kígyót
+irányítasz egyetlen gombbal. Minden bejgli hizlal: hosszabb, vastagabb,
+nehezebb és ügyetlenebb leszel — a szárnycsapás ereje a tömeggel fordítottan
+arányos, így a falánkság és a repülőképesség állandó konfliktusban áll.
+
+## Irányítás / Controls
+
+| Művelet | Bevitel |
+|---|---|
+| Szárnycsapás | Egérkattintás, érintés, `Szóköz`, `↑` |
+| Szünet | `P`, `Esc` vagy a ⏸ gomb |
+| Indítás / újrajátszás | `Enter` / `Szóköz` a menüben |
+
+A gomb nyomva tartása **nem** repít: minden megnyomás egyetlen impulzust ad.
+Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés.
+
+## Játékmenet
+
+- **Bejglik:** diós (+5% tömeg, 10 pont), mákos (+8%, 15), gesztenyés (+12%, 25),
+  egész rúd (+25%, 50), aranybejgli (100 pont, 5 mp könnyített repülés),
+  odaégett (30 pont, bukdácsolás), szódavíz (böfögés-rakéta),
+  emésztést segítő tea (fogyás), karácsonyi csillag (50 pont, 5 mp sérthetetlenség).
+  A tömegnövekedés az induló testtömeghez viszonyított. Akadály átrepülése +5 pont.
+- **Fizika:** Verlet-integráció + távolságkényszerek: a test hullámzik, késleltetve
+  követ, emelkedéskor nyúlik, zuhanáskor torlódik, ütközéskor összegabalyodik.
+  Minimális szárnycsapás-impulzus tartja játszhatónak a játékot nagy tömegnél is.
+- **Akadályok:** karácsonyfa, díszgömb, ajándékdoboz, mézeskalács, sodrófa,
+  cukorpálca, hóember, kémény, jégcsap, óriás bejglirúd. A rés mérete a kígyó
+  aktuális átmérőjéhez igazodik, a résközéppont elmozdulása a megtehető
+  emelkedéshez korlátozott — teljesíthetetlen pálya nem generálódik.
+  A bejglik néha kockázatos, rés széli útvonalon jelennek meg.
+- **Rangok:** Bejglikukac → Mákos sikló → Diós anakonda → Karácsonyi óriáskígyó →
+  Repülő hurka → Bejglizilla → Gravitációs katasztrófa → Bejglifekete lyuk.
+- **Módok:** Klasszikus, Karácsonyi lakoma (több bejgli, gyorsabb hízás),
+  Káosz (véletlen gravitáció-változások, több különleges tárgy),
+  Gyakorlás (könnyített fizika, tágabb rések),
+  Napi kihívás (dátum-seedelt pálya, minden játékosnak ugyanaz aznap, szerver nélkül).
+- **Karakterek:** 4 kígyó (klasszikus, piros puttonyos, jégcsap, bejglikirály),
+  feloldás életút-statisztikák alapján.
+- **Mentés:** LocalStorage — rekord, játékok száma, összes bejgli, legnagyobb
+  tömeg, leghosszabb táv, feloldott karakterek, 8 eredmény, nyelv- és
+  hangbeállítás, napi kihívás eredményei, helyi top-10 ranglista.
+  Nincs hamis globális ranglista.
+- **Hang:** Web Audio API-val szintetizált szárnycsapás, harapás, rágás, böfögés,
+  csuklás, puffanás, pont-/rang-/rekordhang és saját karácsonyi hangulatú
+  zenehurok. Zene és hangeffektek külön kapcsolhatók; az első interakció után indul.
+- **Grafika:** minden Canvas 2D-vel rajzolt (nincs jogvédett sprite): nagy szemek,
+  apró szárnyak (tömeggel gyorsuló csapkodás), mikulássapka, növekvő pocak,
+  izzadás, kidülledő szem, arckifejezések; többrétegű parallax havas táj,
+  hegyek, fenyves, háztetők karácsonyi fényekkel, hóesés. A főmenüben a kígyó
+  animáltan repül és bejgliket eszik.
+- **PWA:** manifest + ikonok (192/512) + verziózott cache-ű service worker,
+  relatív útvonalakkal; első betöltés után offline is működik.
+- **Teljesítmény:** fix időlépésű (120 Hz) fizika, képfrissítéstől független
+  sebesség, részecske-pool adaptív darabszámmal, képernyőn kívüli objektumok
+  eldobása, DPR-támogatás, automatikus szünet háttérbe kerüléskor,
+  álló/fekvő tájolás, mobilon is olvasható HUD.
+
+## Projektstruktúra
+
+```text
+flappy-beigli/
+├── index.html
+├── README.md
+├── LICENSE
+├── .nojekyll
+├── manifest.json
+├── service-worker.js
+├── css/style.css
+├── js/
+│   ├── main.js          # belépési pont, input, SW-regisztráció
+│   ├── game.js          # játékciklus, spawn, ütközés, effektek, háttér
+│   ├── config.js        # minden hangolható paraméter, ételek, karakterek, rangok
+│   ├── physics.js       # Verlet-pontok, kényszerek, seedelt RNG
+│   ├── snake.js         # kígyó fizika + rajzolás
+│   ├── obstacles.js     # akadálypárok, fair-gap generálás, rajzolás
+│   ├── food.js          # bejglik/tárgyak, súlyozott spawn, rajzolás
+│   ├── particles.js     # poolozott részecskék, lebegő pontszám
+│   ├── audio.js         # Web Audio szintézis + zene
+│   ├── storage.js       # LocalStorage
+│   ├── ui.js            # DOM menük, HUD, panelek
+│   └── localization.js  # HU/EN, JSON-betöltés beágyazott tartalékkal
+├── locales/hu.json, en.json
+└── assets/icons/, images/, audio/   # hangfájl nincs: minden szintetizált
+```
+
+Nincs build, nincs npm, nincs CDN, nincs szerveroldal. Minden útvonal relatív.
+
+## Helyi futtatás
+
+ES-modulok miatt HTTP-kiszolgálás ajánlott (a `file://` alatt a modulok és a
+service worker nem töltődnek be minden böngészőben):
+
+```bash
+cd flappy-beigli
+python3 -m http.server 8000
+# nyisd meg: http://localhost:8000/
+```
+
+## GitHub Pages aktiválás
+
+1. Hozz létre egy `flappy-beigli` nevű repositoryt, és töltsd fel a projekt
+   tartalmát a `main` ág gyökerébe.
+2. A repo **Settings → Pages** oldalán: *Source: Deploy from a branch*,
+   *Branch: main / (root)*.
+3. Pár perc múlva a játék elérhető: `https://<felhasználónév>.github.io/flappy-beigli/`
+4. Nincs szükség buildre vagy GitHub Actionsre; a relatív útvonalak és a
+   `.nojekyll` miatt projektalkönyvtárból is hibátlanul működik.
+
+## Fizikai paraméterek módosítása
+
+Minden érték a `js/config.js`-ben van: `physics.gravity`, `flapImpulse`,
+`minFlapImpulse` (a játszhatósági padló), `segments`, `segmentLength`,
+`constraintIterations`, hullámparaméterek, valamint `difficulty.*`
+(sebesség, akadálytávolság, résméret) és a módonkénti szorzók (`modes`).
+
+## Új bejglitípus hozzáadása
+
+1. Adj hozzá bejegyzést a `config.js` `FOODS` táblájához (pont, `massPct`,
+   súly, sugár, színek, opcionális `effect`).
+2. Rajzold meg a `food.js` `FoodItem.draw()` metódusában (az alapértelmezett
+   bejgli-rajz új típusra is működik).
+3. Adj nevet a `locales/hu.json` és `en.json` fájlokban (`food_<id>` kulcs),
+   és a `localization.js` beágyazott tartalékába is.
+4. Ha új effektet vezetsz be, kezeld a `game.js` `eat()` metódusában.
+
+## Új karakter hozzáadása
+
+Adj bejegyzést a `config.js` `CHARACTERS` listájához (test-/has-szín,
+kiegészítő: `santa`/`scarf`/`earmuffs`/`crown`, feloldási feltétel
+életút-statisztikára), és nevet a locale fájlokba (`char_<id>`).
+Új kiegészítőhöz a `snake.js` `drawAccessory()` metódusát bővítsd.
+
+## Nyelvi fájlok bővítése
+
+Másold a `locales/hu.json`-t `locales/<kód>.json` néven, fordítsd le az
+értékeket, majd vedd fel a nyelvet a `localization.js` `FALLBACK`
+szótárába és a beállítások nyelvlistájába (`ui.js`). A játék a JSON-t
+futásidőben tölti be; ha nem elérhető, a beágyazott szótár lép életbe.
+
+## Tesztelés — ténylegesen elvégzett ellenőrzések
+
+A fejlesztés során automatizáltan ellenőrizve (lásd a fejlesztői jelentést):
+
+- ✅ Minden JS-modul szintaxis-ellenőrzése (`node --check`, modul módban).
+- ✅ JSON-fájlok érvényessége (manifest + locale fájlok).
+- ✅ Helyi HTTP-kiszolgálás és minden hivatkozott relatív erőforrás elérhetősége.
+- ✅ Service worker cache-listájának egyeztetése a valós fájlokkal.
+- ✅ Fej nélküli szimulációs próba Node-ban: a kígyófizika, tömegnövekedés,
+  impulzus-csökkenés és a napi seed determinizmusa.
+- ⚠️ Böngészős vizuális teszt (Chrome/Firefox/Safari/Edge, Android/iOS érintés,
+  offline PWA-telepítés) ebben a környezetben nem volt futtatható — éles
+  publikálás előtt érdemes valós eszközökön végigpróbálni.
+
+## Korlátok
+
+- A napi kihívás pályája azonos aznap, de a rekord csak helyben tárolódik
+  (nincs szerver, nincs globális ranglista — szándékosan).
+- A zene egyszerű szintetizált hurok, nem stúdiófelvétel.
+- `file://` megnyitásnál a böngésző modul-/CORS-korlátozásai miatt a játék
+  nem indul el minden böngészőben; HTTP-kiszolgálás (pl. GitHub Pages) kell.
