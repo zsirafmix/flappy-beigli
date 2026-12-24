@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140" role="img" aria-label="Beigli">
+  <ellipse cx="100" cy="70" rx="92" ry="58" fill="#b5793b"/>
+  <ellipse cx="52" cy="70" rx="42" ry="50" fill="#fff0d2"/>
+  <path d="M52 70 m-30 0 a30 36 0 1 1 60 0 a22 27 0 1 1 -44 0 a13 16 0 1 1 26 0"
+        fill="none" stroke="#3a2c20" stroke-width="9" stroke-linecap="round"/>
+  <ellipse cx="130" cy="42" rx="42" ry="12" fill="#ffffff" opacity="0.35" transform="rotate(-14 130 42)"/>
+</svg>
