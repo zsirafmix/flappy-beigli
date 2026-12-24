@@ -72,42 +72,48 @@ Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés
 - **Hang:** Web Audio API-val szintetizált szárnycsapás, harapás, rágás, böfögés,
   csuklás, puffanás, pont-/rang-/rekordhang és saját karácsonyi hangulatú
   zenehurok. Zene és hangeffektek külön kapcsolhatók; az első interakció után indul.
-- **Grafika:** minden saját, Canvas 2D-vel rajzolt, egységes „meleg karácsonyi
-  éjszaka" palettával (holdfény + meleg ablak-/fényfüzér-fény), külső asset
-  nélkül (`js/art.js`, `js/background.js`):
-  - *Kígyó*: sima, keskenyedő szalagtest gradiens árnyalással, has-szegmensekkel,
-    pikkely-mintával, peremfénnyel, puha talajárnyékkal; kifejező fej csillogó
-    szemekkel, pislogással, szemöldökkel, pirosló arccal, orrlyukakkal,
-    nyelvöltéssel, hangulatfüggő szájjal; verejtékezés, hideg lehelet-pamacsok,
-    fizikailag késleltetett bojtos Mikulás-sapka, réteges tollú szárnyak
-    mozgás-elmosódással, lengő sál / fülvédő / csillogó korona.
-  - *Ételek*: előrenderelt sprite-ok — spirálos beigli-szeletek fényes héjjal és
-    gőzölgéssel, buborékos szódásüveg, gőzölgő teáscsésze citrommal, füstölgő
-    égett beigli, pulzáló fény az arany beigli és a csillag körül.
-  - *Akadályok*: mind a 10 típus részletesen árnyalva (réteges karácsonyfa
-    díszekkel és girlanddal, csillogó gömbdísz, mintás ajándékdoboz masnival,
-    mézeskalács-emberke cukormázzal, faerezetes sodrófa, fényes nyalóka,
-    sálas hóember, téglás kémény füsttel, áttetsző jégcsapok, óriás beigli
-    spirálos véggel), hósapkákkal, pislákoló fényekkel; a vizuális szélesség a
-    hitboxot követi, az ütközés őszintén olvasható.
-  - *Háttér*: csillagos ég, sarki fény, arcú telihold, havas hegyek, fenyves,
-    világító ablakos falu fényfüzérekkel és füstölgő kéményekkel, csillámló
-    hótalaj, rétegzett hóesés széllökésekkel, vignetta; álló telefonon több
-    égbolt látszik, a kép nem nyúlik.
-  - *Effektek*: forgó morzsák, csillagszóró, hórobbanás, szív-részecskék
-    életvesztéskor, konfetti ranglépésnél/új rekordnál, sebességcsíkok,
-    hópamacs földet éréskor, körvonalas pontfeliratok.
-  - *Felület*: üveges ünnepi kártyák fényfüzér-szegéllyel, csillogó arany
-    logó, térhatású gombok, üveg HUD-chippek, szív-pattanás animáció.
+- **Grafika (3D):** saját, könyvtár nélküli **WebGL1 renderer**
+  (`js/gl3d.js` + `js/models3d.js`) — nincs Three.js, nincs CDN. A játékmenet
+  és az ütközés továbbra is a 2D síkban történik, a megjelenítés valódi 3D:
+  - *Kamera*: enyhén döntött, filmszerű oldalnézet perspektív mélységgel,
+    lágy követéssel/bólogatással és sebességre/böfögésre reagáló FOV-val;
+    álló telefonon a képkivágás alkalmazkodik, nem nyúlik.
+  - *Világ*: gradiens égbolt, csillagok, animált sarki fény, kráteres hold,
+    havas hegyvonulatok, fenyves, világító ablakos falu fényfüzérekkel,
+    kéményfüsttel és utcai lámpákkal, csillámló hótalaj, előtér-hóbuckák és
+    fenyőágak a mélységért, térfogati 3D hóesés, köd, holdfény + meleg
+    falufény világítás.
+  - *Kígyó*: a Verlet-pontokból képkockánként épülő sima csőtest
+    pocakdomborulattal és has-sávokkal; 3D fej csillogó szemekkel,
+    pislogással, szemöldökkel, nyelvöltéssel, hangulatokkal (tele/dizzy X-szem/
+    kétségbeesett); réteges tollszárnyak (nehéz kígyónál gyorsabban csapnak),
+    késleltetett bojttal lengő Mikulás-sapka, lengő sál / fülvédő / csillogó
+    korona karakterenként, talajárnyék, sérthetetlenség-fény.
+  - *Akadályok és ételek*: mind a 10 akadálytípus és mind a 9 étel/tárgy
+    low-poly 3D modell, a hitboxot őszintén követő sziluettel (karácsonyfa
+    díszekkel, csillogó gömb, masnis ajándék, mézeskalácsember, sodrófa,
+    csíkos cukorpálca, sálas hóember, téglás kémény parázsló nyílással,
+    áttetsző jégcsapok, spirálos óriás bejgli; spirál-textúrás bejgliszeletek,
+    buborékos szódásüveg, gőzölgő tea, világító arany bejgli és csillag).
+    A textúrák (beigli-spirál, tégla, fa, csíkok, ajándékpapír) futásidőben,
+    canvasból generálódnak — külső asset továbbra sincs.
+  - *Effektek*: 3D részecskék (morzsák, szívek, konfetti, hórobbanás,
+    lehelet/izzadság), füst/gőz, fényudvar-sprite-ok; a lebegő pontszámok és
+    a HUD éles DOM/2D rétegen maradnak.
+  - *Tartalék (fallback)*: ha a WebGL nem elérhető vagy a kontextus elvész,
+    a játék automatikusan a korábbi részletes Canvas 2D grafikára vált
+    (`js/art.js`, `js/background.js`) — soha nem lesz üres képernyő.
+    Kikapcsolható: `CONFIG.graphics3d.enabled = false` a `js/config.js`-ben.
 - **PWA:** manifest + ikonok (192/512) + verziózott cache-ű service worker,
   relatív útvonalakkal; első betöltés után offline is működik.
 - **Teljesítmény:** fix időlépésű (120 Hz) fizika, képfrissítéstől független
   sebesség, részecske-pool adaptív darabszámmal, képernyőn kívüli objektumok
   eldobása, DPR-támogatás, automatikus szünet háttérbe kerüléskor,
-  álló/fekvő tájolás, mobilon is olvasható HUD. Az ismétlődő sprite-ok és
-  háttércsempék előrenderelve gyorsítótárazódnak, a fényfoltok cache-elt
-  sprite-ok (`shadowBlur` nélkül), lassú képkockáknál adaptív minőség
-  csökkenti a havat/részecskéket/fényeffekteket.
+  álló/fekvő tájolás, mobilon is olvasható HUD. A 3D renderer egyesített
+  (merged) statikus geometriát, újrahasznosított buffereket és
+  objektum-poolokat használ; a DPR legfeljebb 2 (`CONFIG.graphics3d`),
+  lassú képkockáknál az adaptív minőség csökkenti a felbontásarányt, a
+  hó/részecske-darabszámot és kikapcsolja a sarki fényt/fényeffekteket.
 
 ## Projektstruktúra
 
@@ -128,6 +134,10 @@ flappy-beigli/
 │   ├── snake.js         # kígyó fizika + rajzolás
 │   ├── obstacles.js     # akadálypárok, fair-gap generálás, rajzolás
 │   ├── food.js          # bejglik/tárgyak, súlyozott spawn, rajzolás
+│   ├── gl3d.js          # saját WebGL1 3D renderer (kamera, shaderek, jelenet)
+│   ├── models3d.js      # 3D geometria, modellek, canvas-textúrák
+│   ├── art.js           # 2D tartalék grafika palettája/sprite-jai
+│   ├── background.js    # 2D tartalék háttér
 │   ├── particles.js     # poolozott részecskék, lebegő pontszám
 │   ├── audio.js         # Web Audio szintézis + zene
 │   ├── storage.js       # LocalStorage
@@ -201,6 +211,11 @@ A fejlesztés során automatizáltan ellenőrizve (lásd a fejlesztői jelentés
 - ✅ Service worker cache-listájának egyeztetése a valós fájlokkal.
 - ✅ Fej nélküli szimulációs próba Node-ban: a kígyófizika, tömegnövekedés,
   impulzus-csökkenés és a napi seed determinizmusa.
+- ✅ 3D: minden akadály/étel/környezet-modell geometriája véges és indexelt,
+  a sziluettek nem lógnak a résbe/hitboxba; hamis (stub) WebGL-lel a menü,
+  mind az 5 mód, álló+fekvő nézet, az 5 élet/föld-lock és a 2D tartalék
+  (WebGL nélkül, illetve kontextusvesztés után) is lefutott. A shaderek
+  fordítása és a valódi FPS csak böngészőben/élőben ellenőrizhető.
 - ⚠️ Böngészős vizuális teszt (Chrome/Firefox/Safari/Edge, Android/iOS érintés,
   offline PWA-telepítés) ebben a környezetben nem volt futtatható — éles
   publikálás előtt érdemes valós eszközökön végigpróbálni.

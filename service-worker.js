@@ -1,6 +1,6 @@
 // Flappy Beigli service worker: versioned offline cache, relative paths
 // so it works from a GitHub Pages project subpath (e.g. /flappy-beigli/).
-const CACHE_VERSION = 'flappy-beigli-v5';
+const CACHE_VERSION = 'flappy-beigli-v6';
 const ASSETS = [
   './',
   'index.html',
@@ -9,6 +9,8 @@ const ASSETS = [
   'js/game.js',
   'js/art.js',
   'js/background.js',
+  'js/gl3d.js',
+  'js/models3d.js',
   'js/config.js',
   'js/physics.js',
   'js/snake.js',
