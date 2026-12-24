@@ -51,12 +51,14 @@ export class Background {
     this.tileLayer(ctx, this.villageTile(), 0.52, scroll, groundY + 6);
     if (quality > 0.45) this.villageOverlay(ctx, scroll, time);
     this.tileLayer(ctx, this.groundTile(), 1.0, scroll, H);
-    // Foreground soft drifts (out-of-focus feel)
-    ctx.fillStyle = 'rgba(240,250,255,.20)';
-    const fo = -((scroll * 1.35) % 520);
-    for (let x = fo - 520; x < W + 520; x += 520) {
-      ellipse(ctx, x + 130, H + 26, 230, 52); ctx.fill();
-      ellipse(ctx, x + 400, H + 34, 190, 44); ctx.fill();
+    // Foreground soft drifts (out-of-focus feel); long period + low alpha
+    // so it reads as continuous snow, not repeating patches.
+    ctx.fillStyle = 'rgba(240,250,255,.13)';
+    const fo = -((scroll * 1.35) % 1040);
+    for (let x = fo - 1040; x < W + 1040; x += 1040) {
+      ellipse(ctx, x + 180, H + 30, 300, 54); ctx.fill();
+      ellipse(ctx, x + 560, H + 40, 250, 46); ctx.fill();
+      ellipse(ctx, x + 880, H + 26, 210, 50); ctx.fill();
     }
   }
   tileLayer(ctx, tile, factor, scroll, baseY) {
@@ -104,7 +106,8 @@ export class Background {
       const grad = ctx.createLinearGradient(0, baseY - amp * 2, 0, baseY + amp * 3.2);
       const col = band === 1 ? PAL.auroraB : PAL.auroraA;
       grad.addColorStop(0, `${col}0)`);
-      grad.addColorStop(0.45, `${col}${0.13 - band * 0.03})`);
+      grad.addColorStop(0.32, `${col}${0.30 - band * 0.06})`);
+      grad.addColorStop(0.55, `${col}${0.20 - band * 0.04})`);
       grad.addColorStop(1, `${col}0)`);
       ctx.fillStyle = grad;
       ctx.beginPath(); ctx.moveTo(-20, baseY);
@@ -116,6 +119,27 @@ export class Background {
         ctx.lineTo(x, baseY + amp * 2.6 + Math.sin(x * 0.006 + time * 0.35 + band * 1.7) * amp);
       }
       ctx.closePath(); ctx.fill();
+      // Bright lower edge of the curtain (the part the eye catches first)
+      ctx.strokeStyle = `${col}${0.34 - band * 0.07})`;
+      ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let x = -20; x <= W + 40; x += 24) {
+        const y = baseY + amp * 1.15 + Math.sin(x * 0.006 + time * 0.35 + band * 1.7) * amp
+          + Math.sin(x * 0.017 - time * 0.22 + band) * amp * 0.4;
+        if (x === -20) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      // Vertical curtain rays, shimmering
+      ctx.lineWidth = 5;
+      for (let x = 10; x < W; x += 46) {
+        const sway = Math.sin(x * 0.006 + time * 0.35 + band * 1.7) * amp;
+        const a = 0.05 + 0.05 * (0.5 + 0.5 * Math.sin(time * 0.8 + x * 0.05 + band * 2));
+        ctx.strokeStyle = `${col}${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(x, baseY + sway - amp * 0.6);
+        ctx.lineTo(x + 8, baseY + sway + amp * 2.2);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -351,33 +375,46 @@ export class Background {
   }
   groundTile() {
     const { GROUND } = this;
-    const h = GROUND + 26, w = 420;
-    return cachedSprite(`bg-ground:${h}`, w, h, (ctx) => {
+    // Wide tile + every element wrap-drawn at x-w / x / x+w, so nothing is
+    // clipped at the tile edge: no vertical seams, no rectangular patches.
+    const h = GROUND + 26, w = 840;
+    return cachedSprite(`bg-ground2:${h}`, w, h, (ctx) => {
       const rnd = rngFrom(31337);
       const g = ctx.createLinearGradient(0, 0, 0, h);
       g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, PAL.snow);
       g.addColorStop(1, PAL.snowDeep);
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      // drifts
-      for (let i = 0; i < 6; i++) {
-        const x = rnd() * w, y = 8 + rnd() * (h - 18), rx = 55 + rnd() * 95;
-        ctx.fillStyle = 'rgba(255,255,255,.85)';
-        ellipse(ctx, x, y, rx, 10 + rnd() * 8); ctx.fill();
-        ctx.fillStyle = 'rgba(150,190,228,.45)';
-        ellipse(ctx, x + rx * 0.25, y + 7, rx * 0.7, 6); ctx.fill();
+      const wrapped = (x, draw) => { draw(x - w); draw(x); draw(x + w); };
+      // Long soft shadow bands (very low alpha, break up the flat fill)
+      for (let i = 0; i < 5; i++) {
+        const x = rnd() * w, y = 14 + rnd() * (h - 24), rx = 150 + rnd() * 170;
+        ctx.fillStyle = 'rgba(150,190,228,.16)';
+        wrapped(x, (xx) => { ellipse(ctx, xx, y, rx, 16); ctx.fill(); });
       }
-      // sparkle glints + tiny footprints trail
+      // drifts: bright crest + blue shadow lip, wrap-drawn
+      for (let i = 0; i < 11; i++) {
+        const x = rnd() * w, y = 8 + rnd() * (h - 18), rx = 55 + rnd() * 110, ry = 9 + rnd() * 8;
+        ctx.fillStyle = 'rgba(255,255,255,.8)';
+        wrapped(x, (xx) => { ellipse(ctx, xx, y, rx, ry); ctx.fill(); });
+        ctx.fillStyle = 'rgba(150,190,228,.4)';
+        wrapped(x + rx * 0.25, (xx) => { ellipse(ctx, xx, y + 7, rx * 0.7, 6); ctx.fill(); });
+      }
+      // sparkle glints
       ctx.fillStyle = 'rgba(255,255,255,.95)';
-      for (let i = 0; i < 26; i++) {
-        starPath(ctx, rnd() * w, 4 + rnd() * (h - 10), 2.6 + rnd() * 2.4, rnd() * 3, 0.3); ctx.fill();
+      for (let i = 0; i < 48; i++) {
+        const x = rnd() * w, y = 4 + rnd() * (h - 10), r = 2.6 + rnd() * 2.4, rot = rnd() * 3;
+        wrapped(x, (xx) => { starPath(ctx, xx, y, r, rot, 0.3); ctx.fill(); });
       }
-      ctx.fillStyle = 'rgba(150,190,228,.55)';
-      for (let i = 0; i < 9; i++) {
-        ellipse(ctx, 30 + i * 44, h * 0.55 + (i % 2 ? 7 : -5), 7, 3.6, i % 2 ? 0.4 : -0.4); ctx.fill();
+      // tiny footprints trail (spacing divides the tile width: seamless)
+      ctx.fillStyle = 'rgba(150,190,228,.5)';
+      for (let i = 0; i < 20; i++) {
+        const x = 21 + i * 42, y = h * 0.55 + (i % 2 ? 7 : -5), rot = i % 2 ? 0.4 : -0.4;
+        wrapped(x, (xx) => { ellipse(ctx, xx, y, 7, 3.6, rot); ctx.fill(); });
       }
-      // warm light pools from village
-      for (let i = 0; i < 3; i++) {
-        drawGlow(ctx, 70 + i * 140, 16, 66, '#ffb703', 0.20);
+      // warm light pools from village (wrap-drawn: glow never clips)
+      for (let i = 0; i < 4; i++) {
+        const x = 105 + i * 210 + (i % 2) * 46;
+        wrapped(x, (xx) => drawGlow(ctx, xx, 16, 72, '#ffb703', 0.16));
       }
     }, 1.5);
   }
