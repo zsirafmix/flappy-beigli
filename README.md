@@ -100,6 +100,12 @@ Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés
   - *Effektek*: 3D részecskék (morzsák, szívek, konfetti, hórobbanás,
     lehelet/izzadság), füst/gőz, fényudvar-sprite-ok; a lebegő pontszámok és
     a HUD éles DOM/2D rétegen maradnak.
+  - *Olvashatóság (v1.6.1)*: sötét karácsonyi éjszaka — mélykék ég és
+    köd, visszafogott világítás lágy tónuskorláttal (nincs fehérre
+    égett hó/hegy/talaj), kevesebb és halványabb hópehely (csak a
+    játéksík mögött), kisebb fényudvarok és fénypontok, álló telefonon
+    alacsonyabbra tett előtér-hóbuckák és feljebb emelt fenyőágak, hogy
+    a kígyó, az akadályok és az ételek jól látszódjanak.
   - *Tartalék (fallback)*: ha a WebGL nem elérhető vagy a kontextus elvész,
     a játék automatikusan a korábbi részletes Canvas 2D grafikára vált
     (`js/art.js`, `js/background.js`) — soha nem lesz üres képernyő.

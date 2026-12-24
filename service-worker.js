@@ -8,7 +8,7 @@
 // - Static assets (icons/images): cache-first, refreshed in background.
 // - skipWaiting + clients.claim: a new worker activates immediately,
 //   no manual tab closing needed.
-const CACHE_VERSION = 'flappy-beigli-v9';
+const CACHE_VERSION = 'flappy-beigli-v10';
 const ASSETS = [
   './',
   'index.html',
