@@ -45,7 +45,9 @@ Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés
   emésztést segítő tea (fogyás), karácsonyi csillag (50 pont, 5 mp sérthetetlenség).
   A tömegnövekedés az induló testtömeghez viszonyított. Akadály átrepülése +5 pont.
   A kígyónak **5 élete** van (❤️ a HUD-on): akadállyal vagy földdel ütközve
-  egyet veszít, rövid sérthetetlenséggel és visszapattanással repül tovább;
+  egyet veszít, sérthetetlenséggel és határozott visszapattanással repül tovább;
+  földet érés után amíg újra levegőbe nem kerül, nem veszíthet másik életet a
+  földön, és egy akadály átrepülése is legfeljebb egy életbe kerülhet;
   csak az ötödik ütközés ér véget játékkal. Állítható: `CONFIG.lives` a `js/config.js`-ben.
 - **Fizika:** Verlet-integráció + távolságkényszerek: a test hullámzik, késleltetve
   követ, emelkedéskor nyúlik, zuhanáskor torlódik, ütközéskor összegabalyodik.
@@ -70,17 +72,42 @@ Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés
 - **Hang:** Web Audio API-val szintetizált szárnycsapás, harapás, rágás, böfögés,
   csuklás, puffanás, pont-/rang-/rekordhang és saját karácsonyi hangulatú
   zenehurok. Zene és hangeffektek külön kapcsolhatók; az első interakció után indul.
-- **Grafika:** minden Canvas 2D-vel rajzolt (nincs jogvédett sprite): nagy szemek,
-  apró szárnyak (tömeggel gyorsuló csapkodás), mikulássapka, növekvő pocak,
-  izzadás, kidülledő szem, arckifejezések; többrétegű parallax havas táj,
-  hegyek, fenyves, háztetők karácsonyi fényekkel, hóesés. A főmenüben a kígyó
-  animáltan repül és bejgliket eszik.
+- **Grafika:** minden saját, Canvas 2D-vel rajzolt, egységes „meleg karácsonyi
+  éjszaka" palettával (holdfény + meleg ablak-/fényfüzér-fény), külső asset
+  nélkül (`js/art.js`, `js/background.js`):
+  - *Kígyó*: sima, keskenyedő szalagtest gradiens árnyalással, has-szegmensekkel,
+    pikkely-mintával, peremfénnyel, puha talajárnyékkal; kifejező fej csillogó
+    szemekkel, pislogással, szemöldökkel, pirosló arccal, orrlyukakkal,
+    nyelvöltéssel, hangulatfüggő szájjal; verejtékezés, hideg lehelet-pamacsok,
+    fizikailag késleltetett bojtos Mikulás-sapka, réteges tollú szárnyak
+    mozgás-elmosódással, lengő sál / fülvédő / csillogó korona.
+  - *Ételek*: előrenderelt sprite-ok — spirálos beigli-szeletek fényes héjjal és
+    gőzölgéssel, buborékos szódásüveg, gőzölgő teáscsésze citrommal, füstölgő
+    égett beigli, pulzáló fény az arany beigli és a csillag körül.
+  - *Akadályok*: mind a 10 típus részletesen árnyalva (réteges karácsonyfa
+    díszekkel és girlanddal, csillogó gömbdísz, mintás ajándékdoboz masnival,
+    mézeskalács-emberke cukormázzal, faerezetes sodrófa, fényes nyalóka,
+    sálas hóember, téglás kémény füsttel, áttetsző jégcsapok, óriás beigli
+    spirálos véggel), hósapkákkal, pislákoló fényekkel; a vizuális szélesség a
+    hitboxot követi, az ütközés őszintén olvasható.
+  - *Háttér*: csillagos ég, sarki fény, arcú telihold, havas hegyek, fenyves,
+    világító ablakos falu fényfüzérekkel és füstölgő kéményekkel, csillámló
+    hótalaj, rétegzett hóesés széllökésekkel, vignetta; álló telefonon több
+    égbolt látszik, a kép nem nyúlik.
+  - *Effektek*: forgó morzsák, csillagszóró, hórobbanás, szív-részecskék
+    életvesztéskor, konfetti ranglépésnél/új rekordnál, sebességcsíkok,
+    hópamacs földet éréskor, körvonalas pontfeliratok.
+  - *Felület*: üveges ünnepi kártyák fényfüzér-szegéllyel, csillogó arany
+    logó, térhatású gombok, üveg HUD-chippek, szív-pattanás animáció.
 - **PWA:** manifest + ikonok (192/512) + verziózott cache-ű service worker,
   relatív útvonalakkal; első betöltés után offline is működik.
 - **Teljesítmény:** fix időlépésű (120 Hz) fizika, képfrissítéstől független
   sebesség, részecske-pool adaptív darabszámmal, képernyőn kívüli objektumok
   eldobása, DPR-támogatás, automatikus szünet háttérbe kerüléskor,
-  álló/fekvő tájolás, mobilon is olvasható HUD.
+  álló/fekvő tájolás, mobilon is olvasható HUD. Az ismétlődő sprite-ok és
+  háttércsempék előrenderelve gyorsítótárazódnak, a fényfoltok cache-elt
+  sprite-ok (`shadowBlur` nélkül), lassú képkockáknál adaptív minőség
+  csökkenti a havat/részecskéket/fényeffekteket.
 
 ## Projektstruktúra
 
