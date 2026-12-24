@@ -104,6 +104,13 @@ Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés
     a játék automatikusan a korábbi részletes Canvas 2D grafikára vált
     (`js/art.js`, `js/background.js`) — soha nem lesz üres képernyő.
     Kikapcsolható: `CONFIG.graphics3d.enabled = false` a `js/config.js`-ben.
+    A shaderekben a vertex/fragment közt megosztott uniformok és varyingok
+    azonos (mediump) precizitással vannak deklarálva — enélkül a szigorú
+    ANGLE/SwiftShader nem linkeli a teljes világítás-shadert —, a
+    fényudvar-sprite-ok pedig a textúra alfáját is figyelembe veszik,
+    így nem jelennek meg fehér négyzetként. Ha a teljes shader egy
+    eszközön mégis elhasalna, egyszerűsített tartalék shader tartja
+    életben a 3D-t (`?debug3d=1` diagnosztika mutatja).
 - **PWA:** manifest + ikonok (192/512) + verziózott cache-ű service worker,
   relatív útvonalakkal; első betöltés után offline is működik.
 - **Teljesítmény:** fix időlépésű (120 Hz) fizika, képfrissítéstől független
