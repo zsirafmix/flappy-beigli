@@ -6,7 +6,7 @@ import { roundRect } from './food.js';
 
 export class ObstaclePair {
   constructor(x, gapCenter, gapHeight, rng) {
-    this.x = x; this.width = 86;
+    this.x = x; this.width = CONFIG.layout.obstacleWidth;
     this.gapCenter = gapCenter; this.gapHeight = gapHeight;
     this.topType = OBSTACLE_TYPES[Math.floor(rng() * OBSTACLE_TYPES.length)];
     this.bottomType = OBSTACLE_TYPES[Math.floor(rng() * OBSTACLE_TYPES.length)];
@@ -31,9 +31,9 @@ export class ObstaclePair {
 
 // Computes a fair gap: never smaller than ~2.6 snake diameters.
 export function fairGap(snakeRadius, beigliEaten, modeGapBonus) {
-  const D = CONFIG.difficulty;
-  const wanted = D.baseGap + modeGapBonus - beigliEaten * D.gapShrinkPerBeigli;
-  return clamp(Math.max(wanted, snakeRadius * 5.4), D.minGap, 320);
+  const D = CONFIG.difficulty, gs = CONFIG.layout.gapScale;
+  const wanted = (D.baseGap + modeGapBonus - beigliEaten * D.gapShrinkPerBeigli) * gs;
+  return clamp(Math.max(wanted, snakeRadius * 5.4), D.minGap * gs, 320 * gs);
 }
 
 // Next gap centre: random walk limited by what the snake can climb/dive

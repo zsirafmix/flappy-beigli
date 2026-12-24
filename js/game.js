@@ -1,13 +1,15 @@
 // Game orchestration: fixed-timestep loop, spawning, collisions, effects,
 // ranks, modes, parallax background and the animated menu demo.
-import { CONFIG, FOODS, RANKS, CHARACTERS, ACHIEVEMENTS } from './config.js';
+import { CONFIG, FOODS, RANKS, CHARACTERS, ACHIEVEMENTS, setWorldSize } from './config.js';
 import { Snake } from './snake.js';
 import { ObstaclePair, fairGap, nextGapCenter } from './obstacles.js';
 import { FoodItem, pickFoodType } from './food.js';
 import { Particles } from './particles.js';
 import { clamp, circleRectHit, seededRng, dateSeed, dateKey } from './physics.js';
 
-const W = CONFIG.world.width, H = CONFIG.world.height, GROUND = CONFIG.world.groundHeight;
+// Logical world size is dynamic (portrait phones get a taller world), so
+// W/H/GROUND are module-level lets refreshed by resize() via setWorldSize().
+let W = CONFIG.world.width, H = CONFIG.world.height, GROUND = CONFIG.world.groundHeight;
 const STEP = 1 / 120; // fixed physics timestep, independent of refresh rate
 
 export class Game {
@@ -19,14 +21,15 @@ export class Game {
     this.mode = 'classic';
     this.time = 0; this.accumulator = 0; this.lastTs = 0;
     this.scroll = 0; this.frameEma = 16;
+    this.resize(); // sets logical world from the real stage size first
     this.snow = Array.from({ length: 130 }, () => ({
       x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.6, v: 24 + Math.random() * 55, ph: Math.random() * 6,
     }));
     this.setCharacter(storage.get('selectedCharacter'));
     this.resetRun();
     this.demoFoods = []; this.demoTimer = 0;
-    this.resize();
     window.addEventListener('resize', () => this.resize());
+    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 60));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'playing') this.pause(true);
     });
@@ -34,10 +37,41 @@ export class Game {
   }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = this.canvas.getBoundingClientRect();
-    this.canvas.width = Math.max(320, Math.round(rect.width * dpr));
-    this.canvas.height = Math.round(this.canvas.width * H / W);
+    if (rect.width < 10 || rect.height < 10) return;
+    const oldW = W, oldH = H, oldPortrait = CONFIG.layout.portrait;
+    const oldSpeedScale = CONFIG.layout.speedScale;
+    setWorldSize(rect.width, rect.height);
+    W = CONFIG.world.width; H = CONFIG.world.height; GROUND = CONFIG.world.groundHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.max(280, Math.round(rect.width * dpr));
+    this.canvas.height = Math.max(280, Math.round(rect.height * dpr));
+    if (!this.snake || (oldW === W && oldH === H)) return;
+    // Mid-game resize / orientation change: rescale every live entity
+    // proportionally so nothing jumps out of bounds or NaNs, and pause if
+    // the orientation flipped so the player can re-orient.
+    const sx = W / oldW, sy = H / oldH;
+    const clampY = (y) => clamp(y, 30, H - GROUND - 30);
+    const oldHeadX = this.snake.headX;
+    this.snake.headX = W * CONFIG.layout.headXFraction;
+    this.snake.headY = clampY(this.snake.headY * sy);
+    this.snake.vy *= Math.sqrt(sy);
+    for (const p of this.snake.points) {
+      p.x = this.snake.headX - (oldHeadX - p.x) * sx;
+      p.y = clampY(p.y * sy); p.px = p.x; p.py = p.y;
+    }
+    for (const o of this.obstacles || []) {
+      o.x *= sx; o.width = CONFIG.layout.obstacleWidth;
+      o.gapCenter = clampY(o.gapCenter * sy); o.gapHeight *= sy;
+    }
+    for (const f of [...(this.foods || []), ...(this.demoFoods || [])]) {
+      f.x *= sx; f.y = clampY(f.y * sy); f.r = f.def.radius * CONFIG.layout.entityScale;
+    }
+    for (const s of this.snow || []) { s.x *= sx; s.y *= sy; }
+    if (this.lastGapCenter) this.lastGapCenter = clampY(this.lastGapCenter * sy);
+    if (this.spawnIn) this.spawnIn *= sx;
+    if (this.speed) this.speed *= CONFIG.layout.speedScale / oldSpeedScale;
+    if (this.state === 'playing' && oldPortrait !== CONFIG.layout.portrait) this.pause();
   }
   setCharacter(id) {
     const ch = CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
@@ -49,8 +83,8 @@ export class Game {
     this.snake.reset();
     this.obstacles = []; this.foods = [];
     this.score = 0; this.beigli = 0; this.distance = 0; this.elapsed = 0;
-    this.speed = CONFIG.difficulty.startSpeed * CONFIG.modes[this.mode].speed;
-    this.spawnIn = 520; this.lastGapCenter = H * 0.45;
+    this.speed = CONFIG.difficulty.startSpeed * CONFIG.layout.speedScale * CONFIG.modes[this.mode].speed;
+    this.spawnIn = Math.max(W * 0.55, CONFIG.layout.obstacleSpacing * 1.15); this.lastGapCenter = H * 0.45;
     this.effects = { light: 0, invincible: 0 };
     this.chaosGravity = 1; this.chaosTimer = 5;
     this.rankIndex = 0; this.dyingTimer = 0; this.noiseTimer = 4;
@@ -91,18 +125,19 @@ export class Game {
     const modeCfg = CONFIG.modes[this.mode];
     const gap = fairGap(this.snake.radius, this.beigli, modeCfg.gapBonus);
     // Climb budget: what the current (mass-weakened) flap can cover in time.
-    const impulse = Math.max(CONFIG.physics.minFlapImpulse,
-      CONFIG.physics.flapImpulse / Math.pow(this.snake.massFactor, 0.55));
-    const travelTime = CONFIG.difficulty.obstacleSpacing / this.speed;
-    const climb = clamp(impulse * travelTime * 0.26, 100, 150);
+    const ps = CONFIG.layout.physicsScale;
+    const impulse = Math.max(CONFIG.physics.minFlapImpulse * ps,
+      CONFIG.physics.flapImpulse * ps / Math.pow(this.snake.massFactor, 0.55));
+    const travelTime = CONFIG.layout.obstacleSpacing / this.speed;
+    const climb = clamp(impulse * travelTime * 0.24, 85 * ps, 140 * ps);
     this.lastGapCenter = nextGapCenter(this.lastGapCenter, gap, this.rng, climb);
-    const pair = new ObstaclePair(W + 90, this.lastGapCenter, gap, this.rng);
+    const pair = new ObstaclePair(W + 90 * CONFIG.layout.entityScale, this.lastGapCenter, gap, this.rng);
     this.obstacles.push(pair);
     // Food between this and the next obstacle; sometimes on a risky line
     // near the gap edge so the player trades safety for points.
     const foodCount = Math.round((1 + this.rng() * 1.6) * modeCfg.foodRate);
     for (let i = 0; i < foodCount; i++) {
-      const fx = W + 90 + CONFIG.difficulty.obstacleSpacing * (0.32 + 0.36 * (i / Math.max(1, foodCount)));
+      const fx = W + 90 * CONFIG.layout.entityScale + CONFIG.layout.obstacleSpacing * (0.32 + 0.36 * (i / Math.max(1, foodCount)));
       const risky = this.rng() < 0.32;
       const fy = risky
         ? this.lastGapCenter + (this.rng() < 0.5 ? -1 : 1) * (gap / 2 - 26)
@@ -128,7 +163,7 @@ export class Game {
     switch (def.effect) {
       case 'light': this.effects.light = def.effectSeconds; this.powerToast('power_light'); this.audio.power(); break;
       case 'invincible': this.effects.invincible = def.effectSeconds; this.powerToast('power_invincible'); this.particles.sparkle(food.x, food.bobY); this.audio.power(); break;
-      case 'tumble': this.snake.tumble = def.effectSeconds; this.snake.vy += 190; this.powerToast('power_tumble'); this.audio.hiccup(); break;
+      case 'tumble': this.snake.tumble = def.effectSeconds; this.snake.vy += 190 * CONFIG.layout.physicsScale; this.powerToast('power_tumble'); this.audio.hiccup(); break;
       case 'burp': this.snake.burpRocket(); this.particles.burpCloud(this.snake.headX + 30, this.snake.headY + 16); this.powerToast('power_burp'); this.audio.burp(); break;
       case 'slim': this.powerToast('power_slim'); this.particles.sparkle(food.x, food.bobY); this.audio.power(); break;
       default: break;
@@ -199,19 +234,20 @@ export class Game {
     if (this.state === 'paused' || this.state === 'over') { this.particles.update(dt); return; }
 
     if (this.state === 'ready') {
-      this.scroll += 40 * dt;
-      this.snake.update(dt, { autopilotY: H * 0.45 + Math.sin(this.time * 2.2) * 26, scrollSpeed: 40 });
+      this.scroll += 40 * CONFIG.layout.speedScale * dt;
+      this.snake.update(dt, { autopilotY: H * 0.45 + Math.sin(this.time * 2.2) * 26, scrollSpeed: 40 * CONFIG.layout.speedScale });
       this.particles.update(dt);
       return;
     }
     // playing or dying
     this.elapsed += dt;
     if (this.state === 'playing') {
-      this.speed = Math.min(CONFIG.difficulty.maxSpeed * modeCfg.speed,
-        this.speed + CONFIG.difficulty.speedGainPerSecond * dt);
-      this.distance += this.speed * dt / 50; // 50 px = 1 m
+      const ss = CONFIG.layout.speedScale;
+      this.speed = Math.min(CONFIG.difficulty.maxSpeed * ss * modeCfg.speed,
+        this.speed + CONFIG.difficulty.speedGainPerSecond * ss * dt);
+      this.distance += this.speed * dt / (50 * ss); // 50 landscape-px = 1 m, aspect-independent
       this.spawnIn -= this.speed * dt;
-      if (this.spawnIn <= 0) { this.spawnObstacle(); this.spawnIn += CONFIG.difficulty.obstacleSpacing; }
+      if (this.spawnIn <= 0) { this.spawnObstacle(); this.spawnIn += CONFIG.layout.obstacleSpacing; }
       for (const key of Object.keys(this.effects)) this.effects[key] = Math.max(0, this.effects[key] - dt);
       if (modeCfg.chaos) {
         this.chaosTimer -= dt;
@@ -284,9 +320,9 @@ export class Game {
   }
 
   stepMenu(dt) {
-    this.scroll += 85 * dt;
-    const targetY = H * 0.42 + Math.sin(this.time * 1.7) * 95;
-    this.snake.update(dt, { autopilotY: targetY, scrollSpeed: 85 });
+    this.scroll += 85 * CONFIG.layout.speedScale * dt;
+    const targetY = H * 0.42 + Math.sin(this.time * 1.7) * Math.min(95, H * 0.14);
+    this.snake.update(dt, { autopilotY: targetY, scrollSpeed: 85 * CONFIG.layout.speedScale });
     this.demoTimer -= dt;
     if (this.demoTimer <= 0) {
       this.demoTimer = 1.5;
@@ -294,7 +330,7 @@ export class Game {
       this.demoFoods.push(new FoodItem(types[Math.floor(Math.random() * types.length)], W + 60, targetY + (Math.random() * 60 - 30)));
     }
     for (const f of this.demoFoods) {
-      f.update(dt, 150);
+      f.update(dt, 150 * CONFIG.layout.speedScale);
       if (Math.hypot(f.x - this.snake.headX, f.bobY - this.snake.headY) < this.snake.headRadius + f.r) {
         f.eaten = true; this.snake.mouthOpen = 1; this.snake.setExpression('stuffed', 1);
         this.particles.crumbs(f.x, f.bobY, f.def.color);
@@ -341,17 +377,19 @@ export class Game {
       ctx.fillRect(x, y, 2.2, 2.2);
     }
     ctx.globalAlpha = 1;
-    ctx.fillStyle = '#fdf6d8'; ctx.beginPath(); ctx.arc(W - 110, 78, 34, 0, Math.PI * 2); ctx.fill();
+    const moonX = W - Math.min(110, W * 0.2), moonY = Math.min(78, H * 0.12);
+    ctx.fillStyle = '#fdf6d8'; ctx.beginPath(); ctx.arc(moonX, moonY, 34, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(230,220,180,.7)';
     for (const [dx, dy, r] of [[-10, -6, 7], [12, 10, 5], [4, -16, 4]]) {
-      ctx.beginPath(); ctx.arc(W - 110 + dx, 78 + dy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(moonX + dx, moonY + dy, r, 0, Math.PI * 2); ctx.fill();
     }
+    const peakY = H * 0.35, capY = peakY + (H - GROUND - peakY) * 0.2;
     this.parallaxLayer(ctx, 0.12, (x) => { // distant mountains
       ctx.fillStyle = '#3d5a86';
-      ctx.beginPath(); ctx.moveTo(x, H - GROUND); ctx.lineTo(x + 150, 190); ctx.lineTo(x + 300, H - GROUND); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x, H - GROUND); ctx.lineTo(x + 150, peakY); ctx.lineTo(x + 300, H - GROUND); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#eaf6ff';
-      ctx.beginPath(); ctx.moveTo(x + 118, 252); ctx.lineTo(x + 150, 190); ctx.lineTo(x + 182, 252);
-      ctx.lineTo(x + 162, 238); ctx.lineTo(x + 150, 254); ctx.lineTo(x + 136, 240); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x + 118, capY); ctx.lineTo(x + 150, peakY); ctx.lineTo(x + 182, capY);
+      ctx.lineTo(x + 162, capY - 14); ctx.lineTo(x + 150, capY + 2); ctx.lineTo(x + 136, capY - 12); ctx.closePath(); ctx.fill();
     }, 300);
     this.parallaxLayer(ctx, 0.3, (x, i) => { // pine forest
       const hgt = 120 + ((i * 53) % 70);

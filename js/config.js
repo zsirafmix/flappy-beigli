@@ -1,7 +1,15 @@
 // Flappy Beigli – central configuration.
 // Tune gameplay here; no other file needs to change for balancing.
 export const CONFIG = {
+  // Logical world size is ADAPTIVE (see setWorldSize below): landscape keeps
+  // the tuned 960x540 proportions, portrait phones get a narrower, taller
+  // world so the game fills the whole screen without stretching entities.
   world: { width: 960, height: 540, groundHeight: 54 },
+  layout: {
+    aspect: 16 / 9, portrait: false, widthScale: 1, physicsScale: 1,
+    speedScale: 1, obstacleSpacing: 430, obstacleWidth: 86,
+    entityScale: 1, segmentLength: 20, headXFraction: 0.30, gapScale: 1,
+  },
   physics: {
     gravity: 1250,          // px/s^2, constant regardless of mass
     flapImpulse: 455,       // base upward velocity change at starting mass
@@ -80,3 +88,48 @@ export const ACHIEVEMENTS = [
   { id: 'far1000', stat: 'longestDistance', value: 1000 },
   { id: 'games20', stat: 'gamesPlayed', value: 20 },
 ];
+
+// Recompute the logical world for a stage of cssWidth x cssHeight CSS px.
+// Called on load and on every resize/orientation change. Mutates
+// CONFIG.world + CONFIG.layout; every module reads them live, so no module
+// may cache width/height at import time.
+//
+// Design: keep the *time* geometry fair across aspect ratios.
+// - Landscape (>= ~1.2 aspect): height pinned at 540, width follows aspect.
+// - Portrait: height grows (capped 800) and width shrinks with aspect, so a
+//   390x844 phone plays in a ~360x780 world: full-screen, no letterbox strip,
+//   entities stay big enough to see and tap around.
+// - physicsScale (= height/540) scales gravity+impulse together, so flap
+//   timing is unchanged and rise height grows with the taller world.
+// - speedScale/spacing shrink sub-linearly with width, so obstacle approach
+//   and pass-to-pass travel time stay close to the landscape tuning instead
+//   of portrait becoming impossibly fast or sparse.
+export function setWorldSize(cssWidth, cssHeight) {
+  const aspect = Math.max(0.3, Math.min(3.2, cssWidth / Math.max(1, cssHeight)));
+  const portrait = aspect < 1.2;
+  let height = portrait
+    ? Math.min(800, Math.max(540, 540 * Math.sqrt((16 / 9) / aspect)))
+    : 540;
+  let width = height * aspect;
+  if (width < 320) { width = 320; height = width / aspect; }
+  const widthScale = width / 960;
+  const physicsScale = height / 540;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  CONFIG.world.width = Math.round(width);
+  CONFIG.world.height = Math.round(height);
+  CONFIG.world.groundHeight = Math.round(clamp(54 * physicsScale, 44, 80));
+  const L = CONFIG.layout;
+  L.aspect = aspect;
+  L.portrait = portrait;
+  L.widthScale = widthScale;
+  L.physicsScale = physicsScale;
+  L.speedScale = clamp(Math.pow(widthScale, 0.62), 0.56, 1.02);
+  L.obstacleSpacing = Math.round(CONFIG.difficulty.obstacleSpacing *
+    clamp(Math.pow(widthScale, 0.62), 0.62, 1.02));
+  L.obstacleWidth = Math.round(clamp(86 * Math.sqrt(widthScale), 54, 92));
+  L.entityScale = clamp(Math.pow(widthScale, 0.18), 0.78, 1);
+  L.segmentLength = clamp(CONFIG.physics.segmentLength * Math.pow(widthScale, 0.35), 14, 21);
+  L.headXFraction = width < 600 ? 0.36 : 0.30;
+  L.gapScale = clamp(Math.pow(physicsScale, 0.65), 1, 1.35);
+  return CONFIG.world;
+}

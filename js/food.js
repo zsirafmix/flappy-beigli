@@ -1,5 +1,5 @@
 // Food / power-up items: weighted spawning + Canvas drawing of each type.
-import { FOODS } from './config.js';
+import { CONFIG, FOODS } from './config.js';
 
 export function pickFoodType(rng, chaos = false) {
   const entries = Object.entries(FOODS).map(([id, f]) => [
@@ -14,7 +14,7 @@ export function pickFoodType(rng, chaos = false) {
 export class FoodItem {
   constructor(type, x, y) {
     this.type = type; this.x = x; this.y = y;
-    this.def = FOODS[type]; this.r = this.def.radius;
+    this.def = FOODS[type]; this.r = this.def.radius * CONFIG.layout.entityScale;
     this.phase = Math.random() * Math.PI * 2; this.eaten = false;
   }
   update(dt, speed) { this.x -= speed * dt; this.phase += dt * 3; }

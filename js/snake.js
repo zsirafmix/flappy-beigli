@@ -10,20 +10,20 @@ export class Snake {
   }
   reset() {
     const P = CONFIG.physics;
-    this.headX = CONFIG.world.width * 0.30; // left third of the screen
+    this.headX = CONFIG.world.width * CONFIG.layout.headXFraction; // left portion (0.36 portrait, 0.30 landscape)
     this.headY = CONFIG.world.height * 0.45;
     this.vy = 0;
     this.massKg = P.startMassKg;
     this.points = [];
     for (let i = 0; i < P.segments; i++) {
-      this.points.push(new VerletPoint(this.headX - i * P.segmentLength, this.headY));
+      this.points.push(new VerletPoint(this.headX - i * CONFIG.layout.segmentLength, this.headY));
     }
     this.wingPhase = 0; this.time = 0; this.expression = 'happy'; this.expressionTimer = 0;
     this.dead = false; this.tumble = 0; this.mouthOpen = 0;
   }
   get massFactor() { return this.massKg / CONFIG.physics.startMassKg; }
   // Body radius grows with sqrt of mass (area), capped for playability.
-  get radius() { return clamp(15 * Math.sqrt(this.massFactor), 15, 34); }
+  get radius() { const e = CONFIG.layout.entityScale; return clamp(15 * e * Math.sqrt(this.massFactor), 15 * e, 34 * e); }
   get headRadius() { return this.radius * 1.08; }
 
   grow(massPct, modeGain = 1) {
@@ -34,7 +34,7 @@ export class Snake {
     const target = Math.round(CONFIG.physics.segments + (this.massFactor - 1) * 9);
     while (this.points.length < clamp(target, 10, 34)) {
       const tail = this.points[this.points.length - 1];
-      this.points.push(new VerletPoint(tail.x - CONFIG.physics.segmentLength, tail.y));
+      this.points.push(new VerletPoint(tail.x - CONFIG.layout.segmentLength, tail.y));
     }
     while (this.points.length > clamp(target, 10, 34)) this.points.pop();
     return this.massKg - before;
@@ -43,16 +43,17 @@ export class Snake {
   flap(lightFlight = false) {
     const P = CONFIG.physics;
     // Same wing force, more mass -> less acceleration; floor keeps it playable.
-    let impulse = P.flapImpulse / Math.pow(this.massFactor, 0.55);
+    const ps = CONFIG.layout.physicsScale; // taller portrait world: stronger flap, same timing
+    let impulse = P.flapImpulse * ps / Math.pow(this.massFactor, 0.55);
     if (lightFlight) impulse *= 1.45;
-    impulse = Math.max(impulse, P.minFlapImpulse * (lightFlight ? 1.2 : 1));
+    impulse = Math.max(impulse, P.minFlapImpulse * ps * (lightFlight ? 1.2 : 1));
     // A flap sets upward velocity to the (mass-weakened) impulse value,
     // unless the snake is already rising faster (e.g. burp rocket).
     this.vy = Math.min(this.vy, -impulse);
     this.wingPhase = 0;
     return impulse;
   }
-  burpRocket() { this.vy = Math.max(this.vy - 640, -CONFIG.physics.maxRiseSpeed - 120); }
+  burpRocket() { const ps = CONFIG.layout.physicsScale; this.vy = Math.max(this.vy - 640 * ps, -(CONFIG.physics.maxRiseSpeed + 120) * ps); }
 
   update(dt, { gravityScale = 1, scrollSpeed = 0, autopilotY = null } = {}) {
     const P = CONFIG.physics;
@@ -62,11 +63,12 @@ export class Snake {
     if (autopilotY !== null) { // menu demo flight
       this.vy += ((autopilotY - this.headY) * 6 - this.vy * 3.2) * dt;
     } else if (!this.dead) {
-      this.vy += P.gravity * gravityScale * dt;
+      this.vy += P.gravity * CONFIG.layout.physicsScale * gravityScale * dt;
     } else {
-      this.vy += P.gravity * 0.9 * dt;
+      this.vy += P.gravity * CONFIG.layout.physicsScale * 0.9 * dt;
     }
-    this.vy = clamp(this.vy, -P.maxRiseSpeed - 160, P.maxFallSpeed);
+    const ps = CONFIG.layout.physicsScale;
+    this.vy = clamp(this.vy, -(P.maxRiseSpeed + 160) * ps, P.maxFallSpeed * ps);
     this.headY += this.vy * dt;
     if (this.tumble > 0) this.tumble -= dt;
 
@@ -82,14 +84,14 @@ export class Snake {
       // Body points trail behind the head: soft spring toward the ideal
       // trailing slot + buoyancy toward head height keeps the chain elastic
       // without flipping over the head, while constraints do the real work.
-      const idealX = this.headX - i * P.segmentLength * 0.94;
+      const idealX = this.headX - i * CONFIG.layout.segmentLength * 0.94;
       const trail = (idealX - p.x) * 18 - scrollSpeed * 0.18;
       const buoy = (this.headY - p.y) * 16;
-      p.integrate(dt, sway * 0.3 + trail, P.gravity * P.bodyGravityFactor * gravityScale + lift + buoy,
+      p.integrate(dt, sway * 0.3 + trail, P.gravity * CONFIG.layout.physicsScale * P.bodyGravityFactor * gravityScale + lift + buoy,
         P.bodyDamping);
     }
     const pin = () => { this.points[0].x = this.headX; this.points[0].y = this.headY; };
-    satisfyConstraints(this.points, P.segmentLength, P.constraintIterations, pin);
+    satisfyConstraints(this.points, CONFIG.layout.segmentLength, P.constraintIterations, pin);
     // Keep body inside the world vertically (soft floor for tangling on crash).
     const floor = CONFIG.world.height - CONFIG.world.groundHeight;
     for (const p of this.points) if (p.y > floor - this.radius * 0.5) p.y = floor - this.radius * 0.5;
