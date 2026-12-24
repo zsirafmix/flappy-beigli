@@ -67,8 +67,8 @@ Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés
   feloldás életút-statisztikák alapján.
 - **Mentés:** LocalStorage — rekord, játékok száma, összes bejgli, legnagyobb
   tömeg, leghosszabb táv, feloldott karakterek, 8 eredmény, nyelv- és
-  hangbeállítás, napi kihívás eredményei, helyi top-10 ranglista.
-  Nincs hamis globális ranglista.
+  hangbeállítás, napi kihívás eredményei, helyi top-10 ranglista,
+  játékosnév és beküldésre váró eredmények.
 - **Hang:** Web Audio API-val szintetizált szárnycsapás, harapás, rágás, böfögés,
   csuklás, puffanás, pont-/rang-/rekordhang és saját karácsonyi hangulatú
   zenehurok. Zene és hangeffektek külön kapcsolhatók; az első interakció után indul.
@@ -142,12 +142,45 @@ flappy-beigli/
 │   ├── audio.js         # Web Audio szintézis + zene
 │   ├── storage.js       # LocalStorage
 │   ├── ui.js            # DOM menük, HUD, panelek
+│   ├── leaderboard.js   # nyilvános ranglista kliens (sorban állás offline is)
 │   └── localization.js  # HU/EN, JSON-betöltés beágyazott tartalékkal
 ├── locales/hu.json, en.json
 └── assets/icons/, images/, audio/   # hangfájl nincs: minden szintetizált
 ```
 
-Nincs build, nincs npm, nincs CDN, nincs szerveroldal. Minden útvonal relatív.
+Nincs build, nincs npm, nincs CDN. Minden útvonal relatív. A nyilvános
+ranglista opcionális PHP-végpontja külön csomag (lásd lent).
+
+## Nyilvános ranglista (mindenki eredménye)
+
+A menü **🏆 Ranglista** gombja a nyilvános top 100-at mutatja (név, pont,
+bejgli, kg, méter, mód, dátum; módfilterrel, saját eredmény ⭐ jelöléssel),
+alatta a helyi top-10 és a statisztika. Játék végén név megadásával
+egyetlen koppintással beküldhető az eredmény; a név megjegyződik, a
+Beállításokban automatikus beküldés is kapcsolható.
+
+A GitHub Pages statikus, ezért a ranglistához egy apró PHP + SQLite
+végpont kell a saját tárhelyre (külön csomag: `leaderboard.php` +
+`.htaccess` + telepítési leírás). Aktiválás 3 lépésben:
+
+1. Töltsd fel a `leaderboard.php`-t egy HTTPS-es (al)domainre
+   (pl. `https://beigli.giraffeland.hu/leaderboard.php`), és írd át benne
+   az `ADMIN_TOKEN` értékét.
+2. Ellenőrizd: `.../leaderboard.php?action=ping` → `{"ok":true,...}`.
+3. Állítsd be a `js/config.js`-ben:
+   `leaderboard: { endpoint: 'https://beigli.giraffeland.hu/leaderboard.php', enabled: true }`,
+   töltsd fel, és emeld a service worker cache-verzióját.
+
+Amíg az endpoint üres (alapállapot), a játék „hamarosan indul" üzenetet
+mutat, a helyi ranglistát jeleníti meg, és a beküldéseket helyben sorba
+állítja — aktiválás/netre kerülés után automatikusan felmennek.
+Ranglistahiba soha nem töri el a játékmenetet; offline is minden működik.
+A szerver ellenőrzi a név hosszát/tisztaságát (káromkodás-szűrő), az
+értékek életszerűségét, futásonként egyszer enged beküldést, és
+IP-nként 30 beküldés/óra a limit. Moderálás: admin tokennel törölhető
+bármely bejegyzés. Őszinte korlát: a pontszámot a böngésző küldi, ezért
+az elszánt csalás elvileg lehetséges — a szerver a nyilvánvalókat szűri,
+a többit admin törléssel lehet kezelni.
 
 ## Helyi futtatás
 
@@ -222,8 +255,9 @@ A fejlesztés során automatizáltan ellenőrizve (lásd a fejlesztői jelentés
 
 ## Korlátok
 
-- A napi kihívás pályája azonos aznap, de a rekord csak helyben tárolódik
-  (nincs szerver, nincs globális ranglista — szándékosan).
+- A napi kihívás pályája azonos aznap; a nyilvános ranglista a saját
+  tárhelyre telepített PHP-végponttal működik (lásd fent), nélküle minden
+  eredmény helyben tárolódik és sorban áll.
 - A zene egyszerű szintetizált hurok, nem stúdiófelvétel.
 - `file://` megnyitásnál a böngésző modul-/CORS-korlátozásai miatt a játék
   nem indul el minden böngészőben; HTTP-kiszolgálás (pl. GitHub Pages) kell.

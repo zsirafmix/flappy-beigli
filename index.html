@@ -69,6 +69,16 @@
         <p id="go-defeat" class="defeat"></p>
         <p id="go-record" class="record"></p>
         <div id="go-stats"></div>
+        <div id="go-submit" class="go-submit">
+          <label id="go-name-label" for="go-name">Neved a ranglistára</label>
+          <div class="submit-row">
+            <input id="go-name" type="text" maxlength="20" autocomplete="nickname"
+                   autocapitalize="words" spellcheck="false" placeholder="Pl. BejgliBajnok">
+            <button id="btn-submit-score">🏆 Eredmény beküldése</button>
+          </div>
+          <p id="go-submit-status" class="submit-status" role="status"></p>
+          <div id="go-top"></div>
+        </div>
         <button id="btn-restart" class="primary">↻ Újrajátszás</button>
         <div class="menu-grid">
           <button id="btn-share">📤 Eredmény megosztása</button>
