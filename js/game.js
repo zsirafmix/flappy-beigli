@@ -6,6 +6,7 @@ import { ObstaclePair, fairGap, nextGapCenter } from './obstacles.js';
 import { FoodItem, pickFoodType } from './food.js';
 import { Particles } from './particles.js';
 import { clamp, circleRectHit, seededRng, dateSeed, dateKey } from './physics.js';
+import { Background } from './background.js';
 
 // Logical world size is dynamic (portrait phones get a taller world), so
 // W/H/GROUND are module-level lets refreshed by resize() via setWorldSize().
@@ -20,11 +21,9 @@ export class Game {
     this.state = 'menu'; // menu | ready | playing | paused | dying | over
     this.mode = 'classic';
     this.time = 0; this.accumulator = 0; this.lastTs = 0;
-    this.scroll = 0; this.frameEma = 16;
+    this.scroll = 0; this.frameEma = 16; this.quality = 1; this.frameDt = 1 / 60;
+    this.bg = new Background(); this.breathTimer = 1.2;
     this.resize(); // sets logical world from the real stage size first
-    this.snow = Array.from({ length: 130 }, () => ({
-      x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.6, v: 24 + Math.random() * 55, ph: Math.random() * 6,
-    }));
     this.setCharacter(storage.get('selectedCharacter'));
     this.resetRun();
     this.demoFoods = []; this.demoTimer = 0;
@@ -44,6 +43,7 @@ export class Game {
     setWorldSize(rect.width, rect.height);
     W = CONFIG.world.width; H = CONFIG.world.height; GROUND = CONFIG.world.groundHeight;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.bg.resize(W, H, GROUND);
     this.canvas.width = Math.max(280, Math.round(rect.width * dpr));
     this.canvas.height = Math.max(280, Math.round(rect.height * dpr));
     if (!this.snake || (oldW === W && oldH === H)) return;
@@ -67,7 +67,6 @@ export class Game {
     for (const f of [...(this.foods || []), ...(this.demoFoods || [])]) {
       f.x *= sx; f.y = clampY(f.y * sy); f.r = f.def.radius * CONFIG.layout.entityScale;
     }
-    for (const s of this.snow || []) { s.x *= sx; s.y *= sy; }
     if (this.lastGapCenter) this.lastGapCenter = clampY(this.lastGapCenter * sy);
     if (this.spawnIn) this.spawnIn *= sx;
     if (this.speed) this.speed *= CONFIG.layout.speedScale / oldSpeedScale;
@@ -88,6 +87,7 @@ export class Game {
     this.effects = { light: 0, invincible: 0 };
     this.lives = CONFIG.lives.start; this.livesLost = 0;
     this.hitInvincible = 0; this.shake = 0; this.flash = 0;
+    this.groundLock = false; // no second ground life-loss until airborne again
     this.chaosGravity = 1; this.chaosTimer = 5;
     this.rankIndex = 0; this.dyingTimer = 0; this.noiseTimer = 4;
     this.rng = this.mode === 'daily' ? seededRng(dateSeed()) : Math.random;
@@ -159,14 +159,15 @@ export class Game {
     this.snake.mouthOpen = 1;
     this.snake.setExpression(def.effect === 'tumble' ? 'dizzy' : 'stuffed', 1.1);
     this.particles.crumbs(food.x, food.bobY, def.color);
-    if (def.points) this.particles.floatText(food.x, food.bobY - 30, `+${def.points}`, def.color === '#ffd94d' ? '#ffd94d' : '#fff');
+    if (def.points >= 25) this.particles.sparkle(food.x, food.bobY);
+    if (def.points) this.particles.floatText(food.x, food.bobY - 30, `+${def.points}`, def.color === '#ffd94d' ? '#ffd94d' : '#fff', def.points >= 50);
     this.audio.bite(); setTimeout(() => this.audio.chew(), 90);
     if (def.points >= 50) this.audio.score();
     switch (def.effect) {
       case 'light': this.effects.light = def.effectSeconds; this.powerToast('power_light'); this.audio.power(); break;
-      case 'invincible': this.effects.invincible = Math.max(this.effects.invincible, def.effectSeconds); this.powerToast('power_invincible'); this.particles.sparkle(food.x, food.bobY); this.audio.power(); break;
+      case 'invincible': this.effects.invincible = Math.max(this.effects.invincible, def.effectSeconds); this.powerToast('power_invincible'); this.particles.sparkle(food.x, food.bobY, true); this.particles.hearts(food.x, food.bobY, false); this.audio.power(); break;
       case 'tumble': this.snake.tumble = def.effectSeconds; this.snake.vy += 190 * CONFIG.layout.physicsScale; this.powerToast('power_tumble'); this.audio.hiccup(); break;
-      case 'burp': this.snake.burpRocket(); this.particles.burpCloud(this.snake.headX + 30, this.snake.headY + 16); this.powerToast('power_burp'); this.audio.burp(); break;
+      case 'burp': this.snake.burpRocket(); this.particles.burpCloud(this.snake.headX + 30, this.snake.headY + 16); this.particles.poof(this.snake.headX - 26, this.snake.headY + 22); this.powerToast('power_burp'); this.audio.burp(); break;
       case 'slim': this.powerToast('power_slim'); this.particles.sparkle(food.x, food.bobY); this.audio.power(); break;
       default: break;
     }
@@ -180,7 +181,8 @@ export class Game {
     if (idx > this.rankIndex) {
       this.rankIndex = idx;
       this.ui.rankBanner(`👑 ${this.i18n.t('rankUp')}: ${this.i18n.t(RANKS[idx].id)}!`);
-      this.particles.sparkle(this.snake.headX, this.snake.headY - 40);
+      this.particles.sparkle(this.snake.headX, this.snake.headY - 40, true);
+      this.particles.confetti(this.snake.headX, this.snake.headY - 30);
       this.audio.rankUp();
     } else if (idx < this.rankIndex) this.rankIndex = idx;
   }
@@ -188,24 +190,32 @@ export class Game {
 
   get invincibleNow() { return this.effects.invincible > 0 || this.hitInvincible > 0; }
   // Lose one heart instead of dying; brief grace + recovery bounce.
-  hit(kind) {
+  hit(kind, obstacle = null) {
     if (this.state !== 'playing' || this.invincibleNow) return false;
+    if (kind === 'ground' && this.groundLock) return false; // still recovering
+    if (obstacle) obstacle.graceHit = true; // one obstacle pass = at most one life
     this.lives -= 1; this.livesLost += 1;
     this.audio.thud();
     this.snake.setExpression('dizzy', 1.2);
     this.particles.snowBurst(this.snake.headX, this.snake.headY);
+    this.particles.hearts(this.snake.headX + 24, this.snake.headY - 26, true);
     this.shake = 0.45; this.flash = 0.35;
     if (this.lives <= 0) { this.updateHud(); this.crash(); return true; }
-    this.hitInvincible = CONFIG.lives.invincibleSeconds;
     const ps = CONFIG.layout.physicsScale;
     if (kind === 'ground') {
-      this.snake.headY = H - GROUND - this.snake.headRadius - 6;
-      this.snake.vy = -CONFIG.physics.flapImpulse * 1.05 * ps; // bounce back into the air
+      // Decisive bounce + lock: no further ground life-loss until the snake
+      // has genuinely been airborne again (head well above the floor).
+      this.hitInvincible = Math.max(this.hitInvincible, 3);
+      this.groundLock = true;
+      this.snake.headY = H - GROUND - this.snake.headRadius - 10;
+      this.snake.vy = -CONFIG.physics.flapImpulse * 1.38 * ps;
+      this.particles.poof(this.snake.headX, H - GROUND - 4);
     } else {
+      this.hitInvincible = CONFIG.lives.invincibleSeconds;
       this.snake.vy = Math.min(this.snake.vy, -CONFIG.physics.minFlapImpulse * 0.55 * ps);
     }
     this.particles.floatText(this.snake.headX + 30, this.snake.headY - 52,
-      `-1 ❤️ (${this.lives})`, '#ff8fa3');
+      `-1 ❤️ (${this.lives})`, '#ff8fa3', true);
     this.ui.toast(`💔 ${this.i18n.t('lifeLost')} ${this.lives} ❤️`, 1500);
     this.updateHud();
     return true;
@@ -237,7 +247,11 @@ export class Game {
     for (const a of ACHIEVEMENTS) {
       if (s.get(a.stat) >= a.value) s.grantAchievement(a.id);
     }
-    if (isRecord && this.score > 0) this.audio.newRecord();
+    if (isRecord && this.score > 0) {
+      this.audio.newRecord();
+      this.particles.confetti(W / 2, H * 0.35);
+      this.particles.sparkle(W / 2, H * 0.35, true);
+    }
     this.ui.showGameOver({ ...result, defeat: this.i18n.defeatMessage() });
   }
 
@@ -298,6 +312,25 @@ export class Game {
       if (this.snake.massFactor > 2.2 && Math.random() < dt * 2.4) {
         this.particles.sweat(this.snake.headX + 6, this.snake.headY - this.snake.radius);
       }
+      // Cold-air breath puffs (faster panting when heavy)
+      this.breathTimer -= dt;
+      if (this.breathTimer <= 0) {
+        this.breathTimer = Math.max(0.55, 1.7 - this.snake.massFactor * 0.28);
+        this.particles.breath(this.snake.headX + this.snake.headRadius * 1.15, this.snake.headY + this.snake.radius * 0.45);
+      }
+      // Speed streaks + invincibility trail
+      const psNow = CONFIG.layout.physicsScale;
+      if ((this.snake.vy > 520 * psNow || this.snake.vy < -560 * psNow) && Math.random() < dt * 22) {
+        this.particles.streak(this.snake.headX + 70 + Math.random() * 130,
+          this.snake.headY + (Math.random() * 2 - 1) * 90, 40 + Math.random() * 42);
+      }
+      if (this.effects.invincible > 0 && Math.random() < dt * 26) {
+        this.particles.trail(this.snake.headX - this.snake.radius, this.snake.headY);
+      }
+      // Ground lock clears only once genuinely airborne again.
+      if (this.groundLock && this.snake.headY < H - GROUND - this.snake.headRadius * 3.4) {
+        this.groundLock = false;
+      }
     }
     const speedNow = this.state === 'dying' ? this.speed * 0.25 : this.speed;
     this.scroll += speedNow * dt;
@@ -317,9 +350,12 @@ export class Game {
     // Ceiling is soft; ground is fatal.
     if (this.snake.headY < this.snake.headRadius) { this.snake.headY = this.snake.headRadius; this.snake.vy = Math.max(this.snake.vy, 0); }
     if (this.snake.headY + this.snake.headRadius * 0.8 >= H - GROUND) {
-      if (this.invincibleNow) { // grace/star: skim the snow, no heart lost
-        this.snake.headY = H - GROUND - this.snake.headRadius;
-        this.snake.vy = Math.min(this.snake.vy, -CONFIG.physics.minFlapImpulse * 0.7 * CONFIG.layout.physicsScale);
+      if (this.invincibleNow || this.groundLock) {
+        // Grace/star/recovery: bounce decisively off the snow, no heart lost.
+        this.snake.headY = H - GROUND - this.snake.headRadius - 6;
+        this.snake.vy = Math.min(this.snake.vy,
+          -CONFIG.physics.flapImpulse * 1.25 * CONFIG.layout.physicsScale);
+        if (Math.random() < 0.5) this.particles.poof(this.snake.headX, H - GROUND - 4);
       } else { this.hit('ground'); if (this.state !== 'playing') return; }
     }
     // Food pickup
@@ -334,6 +370,7 @@ export class Game {
         this.particles.floatText(this.snake.headX + 40, this.snake.headY - 44, '+5', '#b8f7c5');
         this.updateHud();
       }
+      if (o.graceHit) continue; // already cost a life: this pass is safe now
       if (o.x > this.snake.headX + 60 || o.x + o.width < this.snake.headX - 320) continue;
       const rects = o.rects().map((r) => ({ x: r.x + 7, y: r.y, w: r.w - 14, h: r.h }));
       let hit = false;
@@ -346,10 +383,10 @@ export class Game {
       }
       if (hit) {
         if (this.effects.invincible > 0) { // star: smash through, no heart lost
-          if (!o.smashed) { o.smashed = true; this.particles.sparkle(this.snake.headX + 30, this.snake.headY); this.audio.thud(); }
+          if (!o.smashed) { o.smashed = true; this.particles.sparkle(this.snake.headX + 30, this.snake.headY, true); this.particles.snowBurst(this.snake.headX + 34, this.snake.headY); this.audio.thud(); }
         } else if (this.hitInvincible > 0) {
           // post-hit grace: pass through the same obstacle, no extra heart
-        } else { this.hit('obstacle'); if (this.state !== 'playing') return; }
+        } else { this.hit('obstacle', o); if (this.state !== 'playing') return; }
       }
     }
     this.updateHud();
@@ -383,7 +420,9 @@ export class Game {
     const frameMs = ts - (this.lastTs || ts);
     this.lastTs = ts;
     this.frameEma = this.frameEma * 0.95 + Math.min(frameMs, 100) * 0.05;
-    this.particles.quality = this.frameEma > 26 ? 0.45 : this.frameEma > 19 ? 0.7 : 1;
+    this.quality = this.frameEma > 26 ? 0.45 : this.frameEma > 19 ? 0.7 : 1;
+    this.particles.quality = this.quality;
+    this.frameDt = clamp(frameMs / 1000, 0.001, 0.05);
     this.accumulator += Math.min(frameMs / 1000, 0.1);
     while (this.accumulator >= STEP) { this.step(STEP); this.accumulator -= STEP; }
     this.draw();
@@ -394,101 +433,26 @@ export class Game {
     const ctx = this.ctx;
     ctx.setTransform(this.canvas.width / W, 0, 0, this.canvas.height / H, 0, 0);
     if (this.shake > 0) {
-      const m = this.shake * 22;
+      const m = this.shake * 22 * (this.shake / 0.45);
       ctx.translate((Math.random() * 2 - 1) * m, (Math.random() * 2 - 1) * m);
     }
-    this.drawBackground(ctx);
-    for (const o of this.obstacles) if (o.x > -140 && o.x < W + 140) o.draw(ctx, this.time);
+    this.bg.draw(ctx, this.scroll, this.time, this.quality);
+    for (const o of this.obstacles) if (o.x > -160 && o.x < W + 160) o.draw(ctx, this.time, this.quality);
     const foods = this.state === 'menu' ? this.demoFoods : this.foods;
-    for (const f of foods) if (f.x > -70 && f.x < W + 70) f.draw(ctx, this.time);
+    for (const f of foods) if (f.x > -80 && f.x < W + 80) f.draw(ctx, this.time, this.quality);
     const blinking = this.hitInvincible > 0 && Math.floor(this.time * 10) % 2 === 0;
-    ctx.save(); if (blinking) ctx.globalAlpha = 0.35;
-    this.snake.draw(ctx, { invincible: this.effects.invincible > 0 });
+    ctx.save(); if (blinking) ctx.globalAlpha = 0.38;
+    this.snake.draw(ctx, { invincible: this.effects.invincible > 0, quality: this.quality });
     ctx.restore();
     if (this.flash > 0) {
-      ctx.fillStyle = `rgba(230,30,50,${(this.flash * 0.55).toFixed(3)})`;
-      ctx.fillRect(-30, -30, W + 60, H + 60);
+      const fg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.72);
+      fg.addColorStop(0, 'rgba(230,30,50,0)');
+      fg.addColorStop(1, `rgba(230,30,50,${(this.flash * 1.15).toFixed(3)})`);
+      ctx.fillStyle = fg; ctx.fillRect(-30, -30, W + 60, H + 60);
     }
     this.particles.draw(ctx);
-    this.drawSnow(ctx);
-  }
-  drawBackground(ctx) {
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#16264d'); sky.addColorStop(0.55, '#2c4a7c'); sky.addColorStop(1, '#7fb2d9');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-    // Stars + moon
-    ctx.fillStyle = 'rgba(255,255,255,.85)';
-    for (let i = 0; i < 60; i++) {
-      const x = (i * 167.3) % W, y = (i * 89.7) % (H * 0.55);
-      ctx.globalAlpha = 0.35 + 0.6 * Math.abs(Math.sin(this.time * 1.4 + i));
-      ctx.fillRect(x, y, 2.2, 2.2);
-    }
-    ctx.globalAlpha = 1;
-    const moonX = W - Math.min(110, W * 0.2), moonY = Math.min(78, H * 0.12);
-    ctx.fillStyle = '#fdf6d8'; ctx.beginPath(); ctx.arc(moonX, moonY, 34, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(230,220,180,.7)';
-    for (const [dx, dy, r] of [[-10, -6, 7], [12, 10, 5], [4, -16, 4]]) {
-      ctx.beginPath(); ctx.arc(moonX + dx, moonY + dy, r, 0, Math.PI * 2); ctx.fill();
-    }
-    const peakY = H * 0.35, capY = peakY + (H - GROUND - peakY) * 0.2;
-    this.parallaxLayer(ctx, 0.12, (x) => { // distant mountains
-      ctx.fillStyle = '#3d5a86';
-      ctx.beginPath(); ctx.moveTo(x, H - GROUND); ctx.lineTo(x + 150, peakY); ctx.lineTo(x + 300, H - GROUND); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#eaf6ff';
-      ctx.beginPath(); ctx.moveTo(x + 118, capY); ctx.lineTo(x + 150, peakY); ctx.lineTo(x + 182, capY);
-      ctx.lineTo(x + 162, capY - 14); ctx.lineTo(x + 150, capY + 2); ctx.lineTo(x + 136, capY - 12); ctx.closePath(); ctx.fill();
-    }, 300);
-    this.parallaxLayer(ctx, 0.3, (x, i) => { // pine forest
-      const hgt = 120 + ((i * 53) % 70);
-      ctx.fillStyle = '#1d5c3d';
-      for (let k = 0; k < 3; k++) {
-        const wdt = 74 - k * 17, y = H - GROUND - k * hgt * 0.28;
-        ctx.beginPath(); ctx.moveTo(x + 40, y - hgt * 0.42); ctx.lineTo(x + 40 - wdt / 2, y); ctx.lineTo(x + 40 + wdt / 2, y); ctx.closePath(); ctx.fill();
-      }
-      ctx.fillStyle = 'rgba(255,255,255,.75)';
-      ctx.beginPath(); ctx.arc(x + 40, H - GROUND - hgt * 0.42 - hgt * 0.4, 6, 0, Math.PI * 2); ctx.fill();
-    }, 130);
-    this.parallaxLayer(ctx, 0.55, (x, i) => { // snowy rooftops with lit windows + light strings
-      const bw = 170, bh = 74 + ((i * 37) % 40), by = H - GROUND - bh;
-      ctx.fillStyle = i % 2 ? '#5b4a68' : '#6b5570'; ctx.fillRect(x, by, bw, bh);
-      ctx.fillStyle = '#8a3b46';
-      ctx.beginPath(); ctx.moveTo(x - 10, by); ctx.lineTo(x + bw / 2, by - 46); ctx.lineTo(x + bw + 10, by); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.moveTo(x - 10, by); ctx.lineTo(x + bw / 2, by - 46); ctx.lineTo(x + bw + 10, by);
-      ctx.lineTo(x + bw - 6, by - 4); ctx.lineTo(x + bw / 2, by - 38); ctx.lineTo(x + 6, by - 4); ctx.closePath(); ctx.fill();
-      for (let rI = 0; rI < 2; rI++) for (let cI = 0; cI < 3; cI++) {
-        ctx.fillStyle = ((i + rI + cI) % 3) ? '#ffd97a' : '#3a3f58';
-        ctx.fillRect(x + 22 + cI * 52, by + 18 + rI * 34, 24, 22);
-      }
-      const cols = ['#ef476f', '#ffd60a', '#4cc9f0', '#80ed99'];
-      for (let li = 0; li <= 8; li++) {
-        const lx = x + (bw / 8) * li, ly = by + 6 + Math.sin(li / 8 * Math.PI) * 12;
-        ctx.fillStyle = cols[li % 4];
-        ctx.globalAlpha = 0.55 + 0.45 * Math.sin(this.time * 4 + li + i);
-        ctx.beginPath(); ctx.arc(lx, ly, 3.4, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    }, 215);
-    // Snowy ground
-    ctx.fillStyle = '#eef7ff'; ctx.fillRect(0, H - GROUND, W, GROUND);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.ellipse(W * 0.25, H - GROUND + 4, 340, 16, 0, 0, Math.PI * 2);
-    ctx.ellipse(W * 0.8, H - GROUND + 2, 380, 14, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(170,205,235,.8)';
-    const off = -(this.scroll % 90);
-    for (let x = off; x < W; x += 90) { ctx.beginPath(); ctx.ellipse(x + 30, H - 16, 26, 5, 0, 0, Math.PI * 2); ctx.fill(); }
-  }
-  parallaxLayer(ctx, factor, drawOne, spacing) {
-    const off = -((this.scroll * factor) % spacing);
-    const startIndex = Math.floor(this.scroll * factor / spacing);
-    for (let x = off - spacing, i = startIndex - 1; x < W + spacing; x += spacing, i++) drawOne(x, Math.abs(i));
-  }
-  drawSnow(ctx) {
-    ctx.fillStyle = 'rgba(255,255,255,.92)';
-    for (const s of this.snow) {
-      s.y += s.v / 60; s.x += Math.sin(this.time * 1.6 + s.ph) * 0.35;
-      if (s.y > H) { s.y = -4; s.x = Math.random() * W; }
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-    }
+    const speedNow = this.state === 'playing' ? this.speed : 60 * CONFIG.layout.speedScale;
+    this.bg.drawSnowfall(ctx, this.state === 'paused' ? 0 : this.frameDt, this.time, this.quality, speedNow);
+    this.bg.drawVignette(ctx);
   }
 }

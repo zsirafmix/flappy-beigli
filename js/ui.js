@@ -74,6 +74,11 @@ export class UI {
     const t = (k) => this.i18n.t(k);
     this.els.hudScore.textContent = `${t('score')}: ${score}`;
     if (this.els.hudLives) {
+      if (this._lastLives !== undefined && lives < this._lastLives) {
+        this.els.hudLives.classList.remove('heart-pop'); void this.els.hudLives.offsetWidth;
+        this.els.hudLives.classList.add('heart-pop');
+      }
+      this._lastLives = lives;
       this.els.hudLives.textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, maxLives - lives));
       this.els.hudLives.setAttribute('aria-label', `${t('lives')}: ${lives}/${maxLives}`);
     }
