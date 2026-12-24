@@ -5,14 +5,16 @@ import { Localization } from './localization.js';
 import { GameAudio } from './audio.js';
 import { UI } from './ui.js';
 import { Game } from './game.js';
+import { Leaderboard } from './leaderboard.js';
 
 const storage = new Storage();
 const i18n = new Localization(storage.get('language'));
 const audio = new GameAudio(storage);
+const leaderboard = new Leaderboard({ storage });
 let game;
 
 const ui = new UI({
-  storage, i18n,
+  storage, i18n, leaderboard,
   callbacks: {
     onStart: (mode) => game.start(mode),
     onRestart: () => game.start(game.mode),
@@ -47,6 +49,9 @@ const ui = new UI({
 
 game = new Game(document.getElementById('game-canvas'), { storage, i18n, audio, ui });
 ui.showMenu();
+// Retry any queued leaderboard submissions (offline / pre-launch results).
+leaderboard.flushQueue().catch(() => { /* queue stays for next time */ });
+window.addEventListener('online', () => leaderboard.flushQueue().catch(() => {}));
 i18n.load(storage.get('language')).then(() => { ui.refreshTexts(); game.updateHud(); });
 
 // --- Input: one press = one flap. Holding never auto-flies. ---
@@ -69,6 +74,8 @@ stage.addEventListener('dblclick', (e) => e.preventDefault());
 
 const heldKeys = new Set();
 window.addEventListener('keydown', (e) => {
+  // Typing a leaderboard name must never flap / restart the game.
+  if (e.target.closest?.('input, textarea, select')) return;
   if (e.code === 'Space' || e.code === 'ArrowUp') {
     e.preventDefault();
     if (e.repeat || heldKeys.has(e.code)) return;
@@ -87,7 +94,24 @@ window.addEventListener('keyup', (e) => heldKeys.delete(e.code));
 
 // PWA: register service worker (relative path -> GitHub Pages subpath safe).
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // When a new worker takes over an already-controlled page, reload once so
+  // the fresh HTML/JS actually runs (skipWaiting+clients.claim alone do not
+  // re-execute already-loaded modules). Guarded against reload loops and
+  // skipped on first install (no previous controller).
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    try {
+      if (sessionStorage.getItem('fb-sw-reloaded')) return;
+      sessionStorage.setItem('fb-sw-reloaded', '1');
+    } catch { /* storage unavailable: still reload once via flag */ }
+    reloading = true;
+    location.reload();
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('service-worker.js').catch(() => { /* offline is optional */ });
+    navigator.serviceWorker.register('service-worker.js')
+      .then((reg) => reg.update().catch(() => {}))
+      .catch(() => { /* offline is optional */ });
   });
 }

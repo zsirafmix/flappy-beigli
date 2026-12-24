@@ -4,6 +4,8 @@ const DEFAULTS = {
   bestScore: 0, gamesPlayed: 0, totalBeigli: 0, maxMassKg: 0, longestDistance: 0,
   unlockedCharacters: ['classic'], selectedCharacter: 'classic', achievements: [],
   language: 'hu', musicOn: true, sfxOn: true, dailyResults: {}, leaderboard: [],
+  playerName: '', autoSubmit: false,
+  leaderboardQueue: [], submittedRuns: [], submittedEntryIds: [],
 };
 
 export class Storage {

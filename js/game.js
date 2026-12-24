@@ -7,7 +7,7 @@ import { FoodItem, pickFoodType } from './food.js';
 import { Particles } from './particles.js';
 import { clamp, circleRectHit, seededRng, dateSeed, dateKey } from './physics.js';
 import { Background } from './background.js';
-import { GlRenderer } from './gl3d.js';
+import { GlRenderer, DEBUG_3D, warn3d } from './gl3d.js';
 
 // Logical world size is dynamic (portrait phones get a taller world), so
 // W/H/GROUND are module-level lets refreshed by resize() via setWorldSize().
@@ -29,8 +29,19 @@ export class Game {
       }
       if (this.glCanvas && CONFIG.graphics3d.enabled) {
         this.glRenderer = new GlRenderer(this.glCanvas);
+      } else if (!CONFIG.graphics3d.enabled) {
+        this.glFallbackReason = 'graphics3d.enabled=false in config';
+      } else {
+        this.glFallbackReason = 'no #gl-canvas element';
       }
-    } catch { this.glRenderer = null; }
+    } catch (err) {
+      // Never swallow this silently: it is exactly how a 3D failure hid
+      // behind a perfect-looking 2D scene.
+      this.glRenderer = null;
+      this.glFallbackReason = `GlRenderer constructor threw: ${err && err.message || err}`;
+      warn3d('falling back to 2D:', this.glFallbackReason);
+    }
+    if (DEBUG_3D) this._setupDebugOverlay();
     this.reducedMotion = typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
     this.storage = storage; this.i18n = i18n; this.audio = audio; this.ui = ui;
@@ -50,6 +61,42 @@ export class Game {
       if (document.hidden && this.state === 'playing') this.pause(true);
     });
     requestAnimationFrame((ts) => this.frame(ts));
+  }
+
+  // ?debug3d=1 diagnostics overlay (normal users never see it).
+  _setupDebugOverlay() {
+    const el = document.createElement('div');
+    el.id = 'debug3d-overlay';
+    el.style.cssText = 'position:absolute;left:8px;bottom:8px;z-index:99;' +
+      'max-width:min(92vw,560px);padding:8px 10px;border-radius:8px;' +
+      'background:rgba(4,10,24,.86);color:#b8f7c5;font:12px/1.45 monospace;' +
+      'white-space:pre-wrap;word-break:break-word;pointer-events:none';
+    (this.canvas.parentNode || document.body).appendChild(el);
+    this._debugEl = el;
+    this._debugTimer = 0;
+    this._updateDebugOverlay(true);
+  }
+  _updateDebugOverlay(force = false) {
+    if (!this._debugEl) return;
+    const now = performance.now();
+    if (!force && now - this._debugTimer < 500) return;
+    this._debugTimer = now;
+    const d = this.glRenderer && this.glRenderer.diagnostics;
+    const mode = this.glRenderer && this.glRenderer.active ? '3D' : '2D';
+    const lines = [
+      `[FlappyBeigli3D] mode: ${mode}`,
+      `reason: ${(d && d.reason) || this.glFallbackReason || '(none)'}`,
+    ];
+    if (d) {
+      if (d.vendor || d.renderer) lines.push(`GL: ${d.vendor} / ${d.renderer}`);
+      if (d.contextAttrs) lines.push(`context: ${d.contextAttrs}`);
+      lines.push(`OES_element_index_uint: ${d.uint32}  simpleShader: ${d.simpleShader}  glError: ${d.glError}`);
+      if (d.shaderError) lines.push(`shaderError: ${d.shaderError}`);
+    }
+    if (this.glRenderer && this.glRenderer.stats) {
+      lines.push(`drawCalls: ${this.glRenderer.stats.drawCalls}  triangles: ${Math.round(this.glRenderer.stats.triangles)}`);
+    }
+    this._debugEl.textContent = lines.join('\n');
   }
 
   resize() {
@@ -114,6 +161,8 @@ export class Game {
   start(mode) {
     this.mode = mode;
     this.resetRun();
+    // Unique id per run: leaderboard duplicate-submit guard.
+    this.runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     this.state = 'ready';
     this.ui.showHud(); this.ui.setPaused(false);
     this.audio.ensure(); this.audio.startMusic();
@@ -251,6 +300,8 @@ export class Game {
     const result = {
       score: this.score, beigli: this.beigli, massKg: this.snake.massKg,
       distance: this.distance, rankKey: this.rankKey, mode: this.mode, livesLost: this.livesLost,
+      durationSec: Math.round(this.elapsed),
+      runId: this.runId || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
     };
     const { isRecord } = this.storage.recordRun({ ...result, dateKey: dateKey() });
     result.isRecord = isRecord;
@@ -449,6 +500,7 @@ export class Game {
   // ---- rendering ----------------------------------------------------------
   draw() {
     const ctx = this.ctx;
+    if (DEBUG_3D) this._updateDebugOverlay();
     if (this.glRenderer && this.glRenderer.active) {
       if (this.glCanvas) this.glCanvas.style.display = 'block';
       const blinking = this.hitInvincible > 0 && Math.floor(this.time * 10) % 2 === 0;

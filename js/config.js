@@ -1,6 +1,12 @@
 // Flappy Beigli – central configuration.
 // Tune gameplay here; no other file needs to change for balancing.
 export const CONFIG = {
+  version: '1.5.0',
+  // Public leaderboard endpoint (PHP file on the owner's hosting, see
+  // README "Nyilvános ranglista"). Empty = not activated yet: the game
+  // shows the local list and queues submissions until an endpoint is set.
+  // Example: 'https://beigli.giraffeland.hu/leaderboard.php'
+  leaderboard: { endpoint: '', enabled: true },
   // Logical world size is ADAPTIVE (see setWorldSize below): landscape keeps
   // the tuned 960x540 proportions, portrait phones get a narrower, taller
   // world so the game fills the whole screen without stretching entities.

@@ -149,6 +149,62 @@ void main() {
   gl_FragColor = vec4(vColor.rgb, alpha);
 }`;
 
+// Simplified lit fragment shader: fallback if the full shader fails to
+// compile/link on a strict driver (SwiftShader/ANGLE, old mobile GPUs).
+// Same uniforms/varyings so the rest of the renderer is unchanged.
+const LIT_FRAG_SIMPLE = `
+precision mediump float;
+uniform sampler2D uTex;
+uniform vec3 uColor;
+uniform float uTexMix;
+uniform float uAlpha;
+uniform vec3 uEmissiveColor;
+uniform float uEmissive;
+uniform float uSky;
+uniform vec3 uCamPos;
+uniform vec3 uLightDir;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+varying vec4 vColor;
+varying vec2 vUv;
+varying vec3 vNormal;
+varying vec3 vWorld;
+void main() {
+  vec4 base = vColor;
+  if (uTexMix > 0.0) {
+    vec4 tex = texture2D(uTex, vUv);
+    base = mix(base, vec4(tex.rgb, base.a), uTexMix);
+  }
+  base.rgb *= uColor;
+  vec3 col;
+  if (uSky > 0.5) {
+    float h = clamp(normalize(vWorld - uCamPos).y, -0.25, 1.0);
+    col = mix(vec3(0.62, 0.78, 0.89), vec3(0.03, 0.07, 0.18),
+      smoothstep(-0.08, 0.9, h));
+  } else {
+    vec3 n = normalize(vNormal);
+    float diff = max(dot(n, uLightDir), 0.0);
+    vec3 hemi = mix(vec3(0.20, 0.26, 0.40), vec3(0.45, 0.56, 0.80), n.y * 0.5 + 0.5);
+    col = base.rgb * (hemi + vec3(0.80, 0.88, 1.05) * diff * 0.85);
+    col += uEmissiveColor * uEmissive;
+    float fogDist = length(uCamPos - vWorld);
+    float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * fogDist * fogDist);
+    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+  }
+  float alpha = base.a * uAlpha;
+  if (alpha < 0.012) discard;
+  gl_FragColor = vec4(col, alpha);
+}`;
+
+export const DEBUG_3D = typeof window !== 'undefined' && window.location
+  ? new URLSearchParams(window.location.search).has('debug3d') : false;
+export function log3d(...args) {
+  if (typeof console !== 'undefined') console.info('[FlappyBeigli3D]', ...args);
+}
+export function warn3d(...args) {
+  if (typeof console !== 'undefined') console.warn('[FlappyBeigli3D]', ...args);
+}
+
 function parseCssColor(css) {
   if (!css) return [1, 1, 1, 1];
   if (css[0] === '#') return col4(css);
@@ -173,18 +229,73 @@ export class GlRenderer {
     this._colorCache = new Map();
     this._smoke = [];
     this._smokeTimer = 0;
-    let gl = null;
-    try {
-      gl = canvas.getContext('webgl', {
+    this.diagnostics = {
+      mode: '2D', reason: 'not-initialised', vendor: '', renderer: '',
+      shaderError: '', contextAttrs: '', uint32: false, simpleShader: false,
+      glError: 0,
+    };
+    // Progressive context-creation chain. A single getContext('webgl', attrs)
+    // returning null (e.g. antialias/powerPreference rejected by a software
+    // rasterizer such as SwiftShader, or a major-performance-caveat policy)
+    // must not silently kill 3D: retry with progressively plainer attributes.
+    // failIfMajorPerformanceCaveat stays false so SwiftShader still counts.
+    const attempts = [
+      ['webgl', {
         alpha: false, antialias: true, depth: true, stencil: false,
-        powerPreference: 'high-performance',
-      }) || canvas.getContext('experimental-webgl');
-    } catch { gl = null; }
-    if (!gl) return;
+        powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false,
+      }],
+      ['webgl', {
+        alpha: false, antialias: false, depth: true, stencil: false,
+        failIfMajorPerformanceCaveat: false,
+      }],
+      ['webgl', { failIfMajorPerformanceCaveat: false }],
+      ['experimental-webgl', { failIfMajorPerformanceCaveat: false }],
+    ];
+    let gl = null;
+    const failures = [];
+    for (const [kind, attrs] of attempts) {
+      try {
+        gl = canvas.getContext(kind, attrs);
+      } catch (err) {
+        failures.push(`${kind} ${JSON.stringify(attrs)} threw: ${err && err.message || err}`);
+        continue;
+      }
+      if (gl) {
+        this.diagnostics.contextAttrs = `${kind} ${JSON.stringify(attrs)}`;
+        break;
+      }
+      failures.push(`${kind} ${JSON.stringify(attrs)} -> null`);
+    }
+    if (!gl) {
+      this.diagnostics.reason = `WebGL context creation failed (${failures.join('; ')})`;
+      warn3d('falling back to 2D:', this.diagnostics.reason);
+      this._publishDiagnostics();
+      return;
+    }
     this.gl = gl;
+    try {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if (ext) {
+        this.diagnostics.vendor = String(gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) || '');
+        this.diagnostics.renderer = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
+      }
+    } catch { /* diagnostics only */ }
+    // Uint32 indices need this extension in WebGL1; without it _uploadGeo
+    // expands big geometries to non-indexed triangle soup instead.
+    try { this.uint32Ext = gl.getExtension('OES_element_index_uint'); }
+    catch { this.uint32Ext = null; }
+    this.diagnostics.uint32 = !!this.uint32Ext;
+    log3d('context created:', this.diagnostics.contextAttrs,
+      '| vendor:', this.diagnostics.vendor || '(hidden)',
+      '| renderer:', this.diagnostics.renderer || '(hidden)',
+      '| OES_element_index_uint:', this.diagnostics.uint32);
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true; this.active = false;
+      this.diagnostics.mode = '2D';
+      this.diagnostics.reason = 'WebGL context lost';
+      warn3d('context lost, falling back to 2D until restored');
+      this._publishDiagnostics();
     });
     canvas.addEventListener('webglcontextrestored', () => {
       this.lost = false;
@@ -193,20 +304,42 @@ export class GlRenderer {
     this.init();
   }
 
+  _publishDiagnostics() {
+    if (typeof window !== 'undefined') window.__flappyBeigli3D = this.diagnostics;
+  }
+
   init() {
     const gl = this.gl;
     if (!gl) { this.active = false; return; }
     try {
-      this.lit = this._program(LIT_VERT, LIT_FRAG,
-        ['aPos', 'aNormal', 'aColor', 'aUv'],
-        ['uMVP', 'uModel', 'uTime', 'uWave', 'uTex', 'uColor', 'uTexMix',
-          'uAlpha', 'uEmissiveColor', 'uEmissive', 'uSpec', 'uShininess',
-          'uSky', 'uSparkle', 'uCamPos', 'uLightDir', 'uWarmPos',
-          'uWarmColor', 'uFogColor', 'uFogDensity']);
+      const litAttribs = ['aPos', 'aNormal', 'aColor', 'aUv'];
+      const litUniforms = ['uMVP', 'uModel', 'uTime', 'uWave', 'uTex', 'uColor', 'uTexMix',
+        'uAlpha', 'uEmissiveColor', 'uEmissive', 'uSpec', 'uShininess',
+        'uSky', 'uSparkle', 'uCamPos', 'uLightDir', 'uWarmPos',
+        'uWarmColor', 'uFogColor', 'uFogDensity'];
+      try {
+        this.lit = this._program(LIT_VERT, LIT_FRAG, litAttribs, litUniforms);
+        this.diagnostics.simpleShader = false;
+      } catch (err) {
+        // Strict driver rejected the full fragment shader: keep 3D alive
+        // with the simplified shader instead of dropping to 2D.
+        this.diagnostics.shaderError = String(err && err.message || err);
+        warn3d('full lit shader failed, trying simplified shader:',
+          this.diagnostics.shaderError);
+        this.lit = this._program(LIT_VERT, LIT_FRAG_SIMPLE, litAttribs, litUniforms);
+        this.diagnostics.simpleShader = true;
+      }
       this.points = this._program(POINT_VERT, POINT_FRAG,
         ['aPos', 'aColor', 'aSize'],
         ['uMVP', 'uTime', 'uPixelRatio', 'uTwinkle', 'uAlpha']);
-      if (!this.lit || !this.points) { this.active = false; return; }
+      if (!this.lit || !this.points) {
+        this.active = false;
+        this.diagnostics.mode = '2D';
+        this.diagnostics.reason = 'shader program creation returned null';
+        warn3d('falling back to 2D:', this.diagnostics.reason);
+        this._publishDiagnostics();
+        return;
+      }
       this._buildPrims();
       this._buildTextures();
       this.env = this._uploadModelSet(buildEnvironment());
@@ -216,9 +349,23 @@ export class GlRenderer {
       this._buildSnow();
       this._buildDynamic();
       this.active = true;
+      this._firstFrameChecked = false;
+      this.diagnostics.mode = '3D';
+      this.diagnostics.reason = this.diagnostics.simpleShader
+        ? '3D active (simplified shader)' : '3D active';
+      log3d(this.diagnostics.reason,
+        '| renderer:', this.diagnostics.renderer || '(hidden)');
+      this._publishDiagnostics();
     } catch (err) {
       this.active = false;
       this.initError = String(err && err.message || err);
+      this.diagnostics.mode = '2D';
+      this.diagnostics.reason = `init failed: ${this.initError}`;
+      if (/shader|program/.test(this.initError)) {
+        this.diagnostics.shaderError = this.initError;
+      }
+      warn3d('falling back to 2D:', this.diagnostics.reason);
+      this._publishDiagnostics();
     }
   }
 
@@ -264,6 +411,27 @@ export class GlRenderer {
     return buf;
   }
   _uploadGeo(geo) {
+    // WebGL1 + Uint32 indices without OES_element_index_uint silently
+    // breaks drawElements (INVALID_OPERATION, nothing drawn). Expand such
+    // geometries to non-indexed triangle soup so they render everywhere.
+    if (geo.idx instanceof Uint32Array && !this.uint32Ext) {
+      const n = geo.idx.length;
+      const expand = (src, size) => {
+        const out = new Float32Array(n * size);
+        for (let i = 0; i < n; i++) {
+          const v = geo.idx[i] * size;
+          for (let k = 0; k < size; k++) out[i * size + k] = src[v + k];
+        }
+        return out;
+      };
+      warn3d('Uint32 geometry without OES_element_index_uint:',
+        'expanded to non-indexed soup,', n, 'vertices');
+      return {
+        pos: this._buffer(expand(geo.pos, 3)), nor: this._buffer(expand(geo.nor, 3)),
+        col: this._buffer(expand(geo.col, 4)), uv: this._buffer(expand(geo.uv, 2)),
+        idx: null, count: n, indexType: this.gl.UNSIGNED_SHORT, nonIndexed: true,
+      };
+    }
     return {
       pos: this._buffer(geo.pos), nor: this._buffer(geo.nor),
       col: this._buffer(geo.col), uv: this._buffer(geo.uv),
@@ -284,7 +452,9 @@ export class GlRenderer {
   _disposeModel(parts) {
     const gl = this.gl;
     for (const p of parts || []) {
-      for (const k of ['pos', 'nor', 'col', 'uv', 'idx']) gl.deleteBuffer(p.buffers[k]);
+      for (const k of ['pos', 'nor', 'col', 'uv', 'idx']) {
+        if (p.buffers[k]) gl.deleteBuffer(p.buffers[k]);
+      }
     }
   }
 
@@ -515,7 +685,8 @@ export class GlRenderer {
     }
     if (mat.doubleSide) gl.disable(gl.CULL_FACE);
     this._bindLit(buffers);
-    gl.drawElements(gl.TRIANGLES, buffers.count, buffers.indexType, 0);
+    if (buffers.nonIndexed) gl.drawArrays(gl.TRIANGLES, 0, buffers.count);
+    else gl.drawElements(gl.TRIANGLES, buffers.count, buffers.indexType, 0);
     this.stats.drawCalls++; this.stats.triangles += buffers.count / 3;
     if (mat.doubleSide) gl.enable(gl.CULL_FACE);
     if (transparent) { gl.disable(gl.BLEND); gl.depthMask(true); }
@@ -768,6 +939,14 @@ export class GlRenderer {
     this._drawParticles(scene, Y);
     this._drawSmoke(scene);
     this._drawSnow(scene, W, groundY);
+    if (!this._firstFrameChecked) {
+      this._firstFrameChecked = true;
+      const err = gl.getError();
+      this.diagnostics.glError = err;
+      if (err) warn3d('GL error on first frame:', err);
+      else log3d('first 3D frame rendered OK, drawCalls:', this.stats.drawCalls);
+      this._publishDiagnostics();
+    }
     return true;
   }
 
