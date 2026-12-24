@@ -162,7 +162,7 @@ flappy-beigli/
 ```
 
 Nincs build, nincs npm, nincs CDN. Minden útvonal relatív. A nyilvános
-ranglista opcionális PHP-végpontja külön csomag (lásd lent).
+ranglista háttere Supabase (lásd lent).
 
 ## Nyilvános ranglista (mindenki eredménye)
 
@@ -172,28 +172,32 @@ alatta a helyi top-10 és a statisztika. Játék végén név megadásával
 egyetlen koppintással beküldhető az eredmény; a név megjegyződik, a
 Beállításokban automatikus beküldés is kapcsolható.
 
-A GitHub Pages statikus, ezért a ranglistához egy apró PHP + SQLite
-végpont kell a saját tárhelyre (külön csomag: `leaderboard.php` +
-`.htaccess` + telepítési leírás). Aktiválás 3 lépésben:
+A GitHub Pages statikus, ezért a ranglista háttere **Supabase** (ingyenes
+csomag, EU Frankfurt régió): a `public.scores` tábla tárolja az
+eredményeket, a játék a PostgREST API-n keresztül ír/olvas
+(`js/config.js` → `leaderboard.supabaseUrl` + `publishableKey`).
 
-1. Töltsd fel a `leaderboard.php`-t egy HTTPS-es (al)domainre
-   (pl. `https://beigli.giraffeland.hu/leaderboard.php`), és írd át benne
-   az `ADMIN_TOKEN` értékét.
-2. Ellenőrizd: `.../leaderboard.php?action=ping` → `{"ok":true,...}`.
-3. Állítsd be a `js/config.js`-ben:
-   `leaderboard: { endpoint: 'https://beigli.giraffeland.hu/leaderboard.php', enabled: true }`,
-   töltsd fel, és emeld a service worker cache-verzióját.
-
-Amíg az endpoint üres (alapállapot), a játék „hamarosan indul" üzenetet
-mutat, a helyi ranglistát jeleníti meg, és a beküldéseket helyben sorba
-állítja — aktiválás/netre kerülés után automatikusan felmennek.
-Ranglistahiba soha nem töri el a játékmenetet; offline is minden működik.
-A szerver ellenőrzi a név hosszát/tisztaságát (káromkodás-szűrő), az
-értékek életszerűségét, futásonként egyszer enged beküldést, és
-IP-nként 30 beküldés/óra a limit. Moderálás: admin tokennel törölhető
-bármely bejegyzés. Őszinte korlát: a pontszámot a böngésző küldi, ezért
-az elszánt csalás elvileg lehetséges — a szerver a nyilvánvalókat szűri,
-a többit admin törléssel lehet kezelni.
+- A **publishable key nyilvános** (szándékosan kerül a kliensbe): csak
+  annyit enged, amennyit a Row Level Security szabályok — névtelen
+  (anon) felhasználó **csak olvashat és beszúrhat** (`SELECT` + `INSERT`),
+  módosítani/törölni nem tud.
+- Adatbázis-ellenőrzések: név 1–20 karakter, mód az 5 játékmód egyike,
+  `score <= beigli*130 + meters + 1000`, `meters <= duration*15 + 100`,
+  futásonként (`run_id`) egyetlen bejegyzés. A kliens ugyanezeket
+  előre ellenőrzi, plusz név-tisztítást és káromkodás-szűrőt futtat.
+- Offline / hálózati hiba esetén a beküldés helyben sorba áll, és
+  netre kerüléskor automatikusan felmegy; ranglistahiba soha nem töri
+  el a játékmenetet. Kikapcsolt ranglistánál (`enabled: false`) csak a
+  helyi lista látszik.
+- **Moderálás**: Supabase dashboard → Table Editor → `scores` tábla,
+  ott bármely bejegyzés törölhető (a dashboard belépés a tulajdonosé).
+- ⚠️ Ingyenes csomag: ha a projekt kb. **7 napig semmilyen aktivitást**
+  nem kap, a Supabase szüneteltetheti (pause). Ilyenkor a ranglista
+  átmenetileg nem tölt be / a beküldések sorba állnak; a dashboardon
+  egy kattintással visszaállítható (Restore), az adatok megmaradnak.
+- Őszinte korlát: a pontszámot a böngésző küldi, ezért az elszánt
+  csalás elvileg lehetséges — az adatbázis-ellenőrzések a nyilvánvalókat
+  szűrik, a többit dashboardról lehet törölni.
 
 ## Helyi futtatás
 
@@ -268,9 +272,9 @@ A fejlesztés során automatizáltan ellenőrizve (lásd a fejlesztői jelentés
 
 ## Korlátok
 
-- A napi kihívás pályája azonos aznap; a nyilvános ranglista a saját
-  tárhelyre telepített PHP-végponttal működik (lásd fent), nélküle minden
-  eredmény helyben tárolódik és sorban áll.
+- A napi kihívás pályája azonos aznap; a nyilvános ranglista Supabase
+  hátteret használ (lásd fent), nélküle/offline minden eredmény helyben
+  tárolódik és sorban áll.
 - A zene egyszerű szintetizált hurok, nem stúdiófelvétel.
 - `file://` megnyitásnál a böngésző modul-/CORS-korlátozásai miatt a játék
   nem indul el minden böngészőben; HTTP-kiszolgálás (pl. GitHub Pages) kell.
