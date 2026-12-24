@@ -19,6 +19,24 @@ arányos, így a falánkság és a repülőképesség állandó konfliktusban á
 A gomb nyomva tartása **nem** repít: minden megnyomás egyetlen impulzust ad.
 Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés.
 
+### Mobil / reszponzív működés
+
+- A játék **teljes képernyőt** tölt ki minden tájolásban (`100dvh`, `100vh`
+  tartalékkal) — álló telefonon nincs levágott 16:9-es sáv.
+- A logikai világ mérete a képarányhoz igazodik (`setWorldSize` a
+  `js/config.js`-ben): fekvőben a hangolt 960×540 arány marad, álló
+  telefonon keskenyebb, magasabb világ jön létre (pl. 390×844-es telefonon
+  kb. 370×800), így semmi nem nyúlik meg.
+- A gravitáció és a szárnycsapás-impulzus a világ magasságával együtt
+  skálázódik (azonos időzítés, nagyobb emelkedés), a gördülési sebesség és
+  az akadálytávolság a szélességgel arányosan csökken, a rés pedig tágul —
+  így állóban is ugyanannyi reakcióidő marad, nem lesz lehetetlenül gyors.
+- Forgatáskor/átméretezéskor minden élő elem arányosan áthelyeződik,
+  tájolásváltáskor a játék szünetel.
+- HUD és menük safe-area (notch) tudatosak, a gombok legalább 44 px
+  magasak, a szünet gomb 48×48 px; érintésre bárhol csap a kígyó,
+  nincs pull-to-refresh, nagyítás vagy kijelölés.
+
 ## Játékmenet
 
 - **Bejglik:** diós (+5% tömeg, 10 pont), mákos (+8%, 15), gesztenyés (+12%, 25),
