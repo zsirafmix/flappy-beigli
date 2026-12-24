@@ -86,6 +86,8 @@ export class Game {
     this.speed = CONFIG.difficulty.startSpeed * CONFIG.layout.speedScale * CONFIG.modes[this.mode].speed;
     this.spawnIn = Math.max(W * 0.55, CONFIG.layout.obstacleSpacing * 1.15); this.lastGapCenter = H * 0.45;
     this.effects = { light: 0, invincible: 0 };
+    this.lives = CONFIG.lives.start; this.livesLost = 0;
+    this.hitInvincible = 0; this.shake = 0; this.flash = 0;
     this.chaosGravity = 1; this.chaosTimer = 5;
     this.rankIndex = 0; this.dyingTimer = 0; this.noiseTimer = 4;
     this.rng = this.mode === 'daily' ? seededRng(dateSeed()) : Math.random;
@@ -162,7 +164,7 @@ export class Game {
     if (def.points >= 50) this.audio.score();
     switch (def.effect) {
       case 'light': this.effects.light = def.effectSeconds; this.powerToast('power_light'); this.audio.power(); break;
-      case 'invincible': this.effects.invincible = def.effectSeconds; this.powerToast('power_invincible'); this.particles.sparkle(food.x, food.bobY); this.audio.power(); break;
+      case 'invincible': this.effects.invincible = Math.max(this.effects.invincible, def.effectSeconds); this.powerToast('power_invincible'); this.particles.sparkle(food.x, food.bobY); this.audio.power(); break;
       case 'tumble': this.snake.tumble = def.effectSeconds; this.snake.vy += 190 * CONFIG.layout.physicsScale; this.powerToast('power_tumble'); this.audio.hiccup(); break;
       case 'burp': this.snake.burpRocket(); this.particles.burpCloud(this.snake.headX + 30, this.snake.headY + 16); this.powerToast('power_burp'); this.audio.burp(); break;
       case 'slim': this.powerToast('power_slim'); this.particles.sparkle(food.x, food.bobY); this.audio.power(); break;
@@ -184,6 +186,30 @@ export class Game {
   }
   get rankKey() { return RANKS[this.rankIndex].id; }
 
+  get invincibleNow() { return this.effects.invincible > 0 || this.hitInvincible > 0; }
+  // Lose one heart instead of dying; brief grace + recovery bounce.
+  hit(kind) {
+    if (this.state !== 'playing' || this.invincibleNow) return false;
+    this.lives -= 1; this.livesLost += 1;
+    this.audio.thud();
+    this.snake.setExpression('dizzy', 1.2);
+    this.particles.snowBurst(this.snake.headX, this.snake.headY);
+    this.shake = 0.45; this.flash = 0.35;
+    if (this.lives <= 0) { this.updateHud(); this.crash(); return true; }
+    this.hitInvincible = CONFIG.lives.invincibleSeconds;
+    const ps = CONFIG.layout.physicsScale;
+    if (kind === 'ground') {
+      this.snake.headY = H - GROUND - this.snake.headRadius - 6;
+      this.snake.vy = -CONFIG.physics.flapImpulse * 1.05 * ps; // bounce back into the air
+    } else {
+      this.snake.vy = Math.min(this.snake.vy, -CONFIG.physics.minFlapImpulse * 0.55 * ps);
+    }
+    this.particles.floatText(this.snake.headX + 30, this.snake.headY - 52,
+      `-1 ❤️ (${this.lives})`, '#ff8fa3');
+    this.ui.toast(`💔 ${this.i18n.t('lifeLost')} ${this.lives} ❤️`, 1500);
+    this.updateHud();
+    return true;
+  }
   crash() {
     if (this.state !== 'playing') return;
     this.state = 'dying'; this.dyingTimer = 1.15;
@@ -196,7 +222,7 @@ export class Game {
     this.state = 'over';
     const result = {
       score: this.score, beigli: this.beigli, massKg: this.snake.massKg,
-      distance: this.distance, rankKey: this.rankKey, mode: this.mode,
+      distance: this.distance, rankKey: this.rankKey, mode: this.mode, livesLost: this.livesLost,
     };
     const { isRecord } = this.storage.recordRun({ ...result, dateKey: dateKey() });
     result.isRecord = isRecord;
@@ -223,6 +249,7 @@ export class Game {
     this.ui.updateHud({
       score: this.score, beigli: this.beigli, massKg: this.snake.massKg,
       distance: this.distance, rankKey: this.rankKey, powerText: powers.join('  '),
+      lives: this.lives, maxLives: CONFIG.lives.start,
     });
   }
 
@@ -249,6 +276,8 @@ export class Game {
       this.spawnIn -= this.speed * dt;
       if (this.spawnIn <= 0) { this.spawnObstacle(); this.spawnIn += CONFIG.layout.obstacleSpacing; }
       for (const key of Object.keys(this.effects)) this.effects[key] = Math.max(0, this.effects[key] - dt);
+      this.hitInvincible = Math.max(0, this.hitInvincible - dt);
+      this.shake = Math.max(0, this.shake - dt); this.flash = Math.max(0, this.flash - dt);
       if (modeCfg.chaos) {
         this.chaosTimer -= dt;
         if (this.chaosTimer <= 0) {
@@ -287,7 +316,12 @@ export class Game {
     }
     // Ceiling is soft; ground is fatal.
     if (this.snake.headY < this.snake.headRadius) { this.snake.headY = this.snake.headRadius; this.snake.vy = Math.max(this.snake.vy, 0); }
-    if (this.snake.headY + this.snake.headRadius * 0.8 >= H - GROUND) return this.crash();
+    if (this.snake.headY + this.snake.headRadius * 0.8 >= H - GROUND) {
+      if (this.invincibleNow) { // grace/star: skim the snow, no heart lost
+        this.snake.headY = H - GROUND - this.snake.headRadius;
+        this.snake.vy = Math.min(this.snake.vy, -CONFIG.physics.minFlapImpulse * 0.7 * CONFIG.layout.physicsScale);
+      } else { this.hit('ground'); if (this.state !== 'playing') return; }
+    }
     // Food pickup
     for (const f of this.foods) {
       const d = Math.hypot(f.x - this.snake.headX, f.bobY - this.snake.headY);
@@ -311,9 +345,11 @@ export class Game {
         for (const r of rects) if (circleRectHit(p.x, p.y, pr, r)) { hit = true; break; }
       }
       if (hit) {
-        if (this.effects.invincible > 0) {
+        if (this.effects.invincible > 0) { // star: smash through, no heart lost
           if (!o.smashed) { o.smashed = true; this.particles.sparkle(this.snake.headX + 30, this.snake.headY); this.audio.thud(); }
-        } else return this.crash();
+        } else if (this.hitInvincible > 0) {
+          // post-hit grace: pass through the same obstacle, no extra heart
+        } else { this.hit('obstacle'); if (this.state !== 'playing') return; }
       }
     }
     this.updateHud();
@@ -357,11 +393,22 @@ export class Game {
   draw() {
     const ctx = this.ctx;
     ctx.setTransform(this.canvas.width / W, 0, 0, this.canvas.height / H, 0, 0);
+    if (this.shake > 0) {
+      const m = this.shake * 22;
+      ctx.translate((Math.random() * 2 - 1) * m, (Math.random() * 2 - 1) * m);
+    }
     this.drawBackground(ctx);
     for (const o of this.obstacles) if (o.x > -140 && o.x < W + 140) o.draw(ctx, this.time);
     const foods = this.state === 'menu' ? this.demoFoods : this.foods;
     for (const f of foods) if (f.x > -70 && f.x < W + 70) f.draw(ctx, this.time);
+    const blinking = this.hitInvincible > 0 && Math.floor(this.time * 10) % 2 === 0;
+    ctx.save(); if (blinking) ctx.globalAlpha = 0.35;
     this.snake.draw(ctx, { invincible: this.effects.invincible > 0 });
+    ctx.restore();
+    if (this.flash > 0) {
+      ctx.fillStyle = `rgba(230,30,50,${(this.flash * 0.55).toFixed(3)})`;
+      ctx.fillRect(-30, -30, W + 60, H + 60);
+    }
     this.particles.draw(ctx);
     this.drawSnow(ctx);
   }

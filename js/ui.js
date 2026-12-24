@@ -12,7 +12,7 @@ export class UI {
       panelTitle: $('panel-title'), panelBody: $('panel-body'),
       bestLine: $('best-line'), modeSelect: $('mode-select'),
       hudScore: $('hud-score'), hudRecord: $('hud-record'), hudBeigli: $('hud-beigli'),
-      hudMass: $('hud-mass'), hudDistance: $('hud-distance'), hudRank: $('hud-rank'),
+      hudMass: $('hud-mass'), hudDistance: $('hud-distance'), hudRank: $('hud-rank'), hudLives: $('hud-lives'),
       hudPower: $('hud-power'), toast: $('toast'), rankBanner: $('rank-banner'),
       tapHint: $('tap-hint'),
     };
@@ -70,9 +70,13 @@ export class UI {
     this.els.tapHint.classList.remove('hidden');
   }
   hideTapHint() { this.els.tapHint.classList.add('hidden'); }
-  updateHud({ score, beigli, massKg, distance, rankKey, powerText }) {
+  updateHud({ score, beigli, massKg, distance, rankKey, powerText, lives = 5, maxLives = 5 }) {
     const t = (k) => this.i18n.t(k);
     this.els.hudScore.textContent = `${t('score')}: ${score}`;
+    if (this.els.hudLives) {
+      this.els.hudLives.textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, maxLives - lives));
+      this.els.hudLives.setAttribute('aria-label', `${t('lives')}: ${lives}/${maxLives}`);
+    }
     this.els.hudRecord.textContent = `${t('record')}: ${Math.max(score, this.storage.get('bestScore'))}`;
     this.els.hudBeigli.textContent = `🥐 ${beigli}`;
     this.els.hudMass.textContent = `⚖️ ${massKg.toFixed(1)} kg`;
@@ -82,7 +86,7 @@ export class UI {
     this.els.hudPower.classList.toggle('hidden', !powerText);
   }
   setPaused(paused) { $('btn-pause').textContent = paused ? '▶' : '⏸'; }
-  showGameOver({ score, beigli, massKg, distance, rankKey, isRecord, defeat }) {
+  showGameOver({ score, beigli, massKg, distance, rankKey, isRecord, defeat, livesLost = 0 }) {
     const t = (k) => this.i18n.t(k);
     this.els.hud.classList.add('hidden');
     this.els.gameOver.classList.remove('hidden');
@@ -93,6 +97,7 @@ export class UI {
       [t('finalScore'), score], [t('best'), this.storage.get('bestScore')],
       [t('beigli'), beigli], [t('mass'), `${massKg.toFixed(1)} kg`],
       [t('distance'), `${Math.floor(distance)} m`], [t('rank'), t(rankKey)],
+      [t('livesLost'), `💔 ${livesLost}`],
     ].map(([k, v]) => `<div class="stat"><span>${k}</span><strong>${v}</strong></div>`).join('');
   }
   toast(text, ms = 2200) {

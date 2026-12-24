@@ -25,6 +25,7 @@ export const CONFIG = {
     waveAmplitude: 260,     // sideways/vertical undulation force
     waveFrequency: 6.5,
   },
+  lives: { start: 5, invincibleSeconds: 2 }, // hearts per run + post-hit grace
   difficulty: {
     startSpeed: 185,        // px/s scroll speed
     speedGainPerSecond: 1.6,
