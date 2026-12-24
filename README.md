@@ -44,6 +44,9 @@ Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés
   odaégett (30 pont, bukdácsolás), szódavíz (böfögés-rakéta),
   emésztést segítő tea (fogyás), karácsonyi csillag (50 pont, 5 mp sérthetetlenség).
   A tömegnövekedés az induló testtömeghez viszonyított. Akadály átrepülése +5 pont.
+  A kígyónak **5 élete** van (❤️ a HUD-on): akadállyal vagy földdel ütközve
+  egyet veszít, rövid sérthetetlenséggel és visszapattanással repül tovább;
+  csak az ötödik ütközés ér véget játékkal. Állítható: `CONFIG.lives` a `js/config.js`-ben.
 - **Fizika:** Verlet-integráció + távolságkényszerek: a test hullámzik, késleltetve
   követ, emelkedéskor nyúlik, zuhanáskor torlódik, ütközéskor összegabalyodik.
   Minimális szárnycsapás-impulzus tartja játszhatónak a játékot nagy tömegnél is.
