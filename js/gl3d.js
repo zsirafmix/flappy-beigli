@@ -94,24 +94,24 @@ void main() {
   vec3 col;
   if (uSky > 0.5) {
     float h = clamp(normalize(vWorld - uCamPos).y, -0.25, 1.0);
-    vec3 horizon = vec3(0.62, 0.78, 0.89);
-    vec3 mid = vec3(0.11, 0.21, 0.38);
-    vec3 top = vec3(0.03, 0.07, 0.18);
+    vec3 horizon = vec3(0.10, 0.20, 0.38);
+    vec3 mid = vec3(0.05, 0.11, 0.26);
+    vec3 top = vec3(0.01, 0.03, 0.10);
     col = mix(horizon, mid, smoothstep(-0.08, 0.34, h));
     col = mix(col, top, smoothstep(0.30, 0.95, h));
-    col += vec3(1.0, 0.62, 0.34) * pow(max(0.0, 1.0 - abs(h + 0.02) * 4.0), 3.0) * 0.20;
+    col += vec3(1.0, 0.62, 0.34) * pow(max(0.0, 1.0 - abs(h + 0.02) * 4.0), 3.0) * 0.08;
   } else {
     float diff = max(dot(n, uLightDir), 0.0);
-    vec3 hemi = mix(vec3(0.16, 0.22, 0.36), vec3(0.42, 0.54, 0.78), n.y * 0.5 + 0.5);
+    vec3 hemi = mix(vec3(0.10, 0.14, 0.24), vec3(0.24, 0.32, 0.48), n.y * 0.5 + 0.5);
     vec3 warmVec = uWarmPos - vWorld;
     float warmDist = length(warmVec);
     float warm = max(dot(n, warmVec / max(warmDist, 1.0)), 0.0) *
       26000.0 / (26000.0 + warmDist * warmDist);
     vec3 halfVec = normalize(uLightDir + viewDir);
     float spec = pow(max(dot(n, halfVec), 0.0), uShininess) * uSpec;
-    float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.22;
-    col = base.rgb * (hemi + vec3(0.78, 0.86, 1.05) * diff * 0.85 +
-      uWarmColor * warm * 0.85) +
+    float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.14;
+    col = base.rgb * (hemi + vec3(0.62, 0.70, 0.88) * diff * 0.62 +
+      uWarmColor * warm * 0.45) +
       vec3(0.85, 0.92, 1.0) * spec + vec3(0.55, 0.75, 1.0) * rim * base.rgb;
     col += uEmissiveColor * uEmissive;
     if (uSparkle > 0.5) {
@@ -119,8 +119,10 @@ void main() {
       float h = hash12(cell);
       float glint = step(0.965, h) *
         (0.5 + 0.5 * sin(uTime * 3.0 + h * 80.0));
-      col += vec3(1.0) * glint * 0.85;
+      col += vec3(1.0) * glint * 0.35;
     }
+    // Soft tone clamp: highlights roll off instead of clipping to white.
+    col *= 1.0 / (1.0 + max(col.r, max(col.g, col.b)) * 0.22);
     float fogDist = length(uCamPos - vWorld);
     float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * fogDist * fogDist);
     col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
@@ -148,7 +150,7 @@ void main() {
   // particles, smoke fade) and must reach the fragment stage.
   vColor = vec4(aColor.rgb, uTwinkle > 0.5 ? tw : aColor.a);
   float size = aSize * uPixelRatio * (620.0 / max(60.0, -mv.z));
-  gl_PointSize = clamp(size, 1.0, 64.0 * uPixelRatio);
+  gl_PointSize = clamp(size, 1.0, 18.0 * uPixelRatio);
   gl_Position = mv;
 }`;
 
@@ -197,14 +199,16 @@ void main() {
   vec3 col;
   if (uSky > 0.5) {
     float h = clamp(normalize(vWorld - uCamPos).y, -0.25, 1.0);
-    col = mix(vec3(0.62, 0.78, 0.89), vec3(0.03, 0.07, 0.18),
+    col = mix(vec3(0.10, 0.20, 0.38), vec3(0.01, 0.03, 0.10),
       smoothstep(-0.08, 0.9, h));
   } else {
     vec3 n = normalize(vNormal);
     float diff = max(dot(n, uLightDir), 0.0);
-    vec3 hemi = mix(vec3(0.20, 0.26, 0.40), vec3(0.45, 0.56, 0.80), n.y * 0.5 + 0.5);
-    col = base.rgb * (hemi + vec3(0.80, 0.88, 1.05) * diff * 0.85);
+    vec3 hemi = mix(vec3(0.12, 0.16, 0.28), vec3(0.26, 0.34, 0.50), n.y * 0.5 + 0.5);
+    col = base.rgb * (hemi + vec3(0.62, 0.70, 0.88) * diff * 0.60);
     col += uEmissiveColor * uEmissive;
+    // Soft tone clamp: highlights roll off instead of clipping to white.
+    col *= 1.0 / (1.0 + max(col.r, max(col.g, col.b)) * 0.22);
     float fogDist = length(uCamPos - vWorld);
     float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * fogDist * fogDist);
     col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
@@ -555,7 +559,7 @@ export class GlRenderer {
         Math.sin(az) * Math.cos(el) * R,
         Math.sin(el) * R * 0.72,
         -Math.cos(az) * Math.cos(el) * R,
-        rnd() < 0.12 ? '#ffe9a8' : '#dcecff', 4 + rnd() * 7,
+        rnd() < 0.12 ? '#ffe9a8' : '#dcecff', 3 + rnd() * 4.5,
       ]);
     }
     this.starPoints = starPts;
@@ -570,7 +574,7 @@ export class GlRenderer {
         const x1 = -width / 2 + ((i + 1) / segs) * width;
         const dip = (x) => Math.sin(x * 0.0011 + band * 1.7) * 90;
         const c = auroraCols[band];
-        const aTop = 0.0, aBot = 0.30 - band * 0.06;
+        const aTop = 0.0, aBot = 0.20 - band * 0.04;
         const quad = (p, uv, alpha) => ({ p, uv, col: [c[0], c[1], c[2], alpha] });
         const v = [
           quad([x0, baseY + dip(x0), -1500 - band * 160], [i / segs, 0], aBot),
@@ -608,7 +612,7 @@ export class GlRenderer {
         ground.pos.push(x, y, z);
         ground.nor.push(0, 1, 0);
         const shadeMix = 0.5 + Math.sin(x * 0.006 + z * 0.01) * 0.16;
-        const c = mixCol('#b9d6ef', '#f4faff', shadeMix);
+        const c = mixCol('#5f7fa6', '#8fb0d0', shadeMix);
         ground.col.push(c[0], c[1], c[2], 1);
         ground.uv.push(i / nx * 8, j / nz * 4);
       }
@@ -626,9 +630,9 @@ export class GlRenderer {
     const rnd = rng3(98765);
     for (let i = 0; i < count; i++) {
       this.snowFlakes.push({
-        x: rnd(), y: rnd(), z: -520 + rnd() * 760,
+        x: rnd(), y: rnd(), z: -560 + rnd() * 560,
         v: 34 + rnd() * 62, ph: rnd() * Math.PI * 2,
-        size: 3.2 + rnd() * 6.5,
+        size: 2.0 + rnd() * 3.2,
       });
     }
   }
@@ -777,7 +781,7 @@ export class GlRenderer {
       tex: 'glow', color, alpha, additive: true, depthWrite: false,
       // Tint the emissive term too, otherwise the default white emissive
       // washes the glow colour out toward a white blob.
-      emissive: 0.9, emissiveColor: color, doubleSide: true,
+      emissive: 0.55, emissiveColor: color, doubleSide: true,
     });
   }
 
@@ -849,7 +853,7 @@ export class GlRenderer {
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
-    gl.clearColor(0.05, 0.10, 0.22, 1);
+    gl.clearColor(0.02, 0.05, 0.12, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.lit.prog);
     const U = this.lit.uniform;
@@ -858,8 +862,8 @@ export class GlRenderer {
     gl.uniform3f(U.uLightDir, 0.42, 0.78, 0.46);
     gl.uniform3f(U.uWarmPos, W * 0.72, 70, 190);
     gl.uniform3f(U.uWarmColor, 1.0, 0.62, 0.30);
-    gl.uniform3f(U.uFogColor, 0.42, 0.58, 0.78);
-    gl.uniform1f(U.uFogDensity, 0.00030);
+    gl.uniform3f(U.uFogColor, 0.07, 0.13, 0.26);
+    gl.uniform1f(U.uFogDensity, 0.00016);
 
     // ---- sky, stars, aurora, moon
     gl.depthMask(false);
@@ -867,20 +871,20 @@ export class GlRenderer {
       m4TRS(eye[0], eye[1] - 120, eye[2] - 300, 0, 0, 0, 3000),
       { sky: true, doubleSide: true });
     gl.depthMask(true);
-    this._points(this.starPoints, m4TRS(W / 2, 60, 0), { twinkle: true, additive: true, alpha: 0.95 });
+    this._points(this.starPoints, m4TRS(W / 2, 60, 0), { twinkle: true, additive: true, alpha: 0.80 });
     if (quality > 0.5) {
       for (const band of this.aurora) {
         this._drawBuffers(band, m4TRS(W / 2, 0, 0),
-          { additive: true, depthWrite: false, doubleSide: true, emissive: 0.55, wave: reduced ? 6 : 34 });
+          { additive: true, depthWrite: false, doubleSide: true, emissive: 0.35, wave: reduced ? 6 : 34 });
       }
     }
     const moonX = W * 0.84 - (scroll * 0.012 % 60), moonY = groundY + H * 0.30;
-    this._glow(moonX, moonY, -1350, 330, '#fdf3cf', 0.55);
+    this._glow(moonX, moonY, -1350, 240, '#f3e5b8', 0.28);
     this._prim('sphere', m4TRS(moonX, moonY, -1350, 0, 0.4, 0, 92),
-      '#fdf3cf', { emissive: 0.82, emissiveColor: '#fdf3cf' });
+      '#f3e5b8', { emissive: 0.62, emissiveColor: '#f3e5b8' });
     for (const [dx, dy, r] of [[-26, 18, 15], [30, -8, 19], [6, 42, 11], [-40, -30, 12]]) {
       this._prim('sphereLow', m4TRS(moonX + dx, moonY + dy, -1272, 0, 0, 0, r, r, r * 0.3),
-        '#e3d3a4', { emissive: 0.55, emissiveColor: '#e3d3a4' });
+        '#d8c491', { emissive: 0.40, emissiveColor: '#d8c491' });
     }
 
     // ---- parallax environment
@@ -895,17 +899,17 @@ export class GlRenderer {
     if (quality > 0.45 && this.env.villageLights) {
       for (const x of this._segmentCopies(ENV_SEGMENTS.village, scroll, 0.48, -285)) {
         this._points(this.env.villageLights, m4TRS(x, -2, -285),
-          { twinkle: true, additive: true, alpha: 0.9 });
+          { twinkle: true, additive: true, alpha: 0.55 });
       }
     }
 
     // ---- ground + drifts
-    this._drawBuffers(this.ground, m4TRS(W / 2, 0, 0), { sparkle: quality > 0.5, spec: 0.12 });
+    this._drawBuffers(this.ground, m4TRS(W / 2, 0, 0), { sparkle: quality > 0.5, spec: 0.05 });
     layer(this.env.drifts, ENV_SEGMENTS.drifts, 1.0, 0, 0);
     if (quality > 0.5 && this.env.driftSparkles) {
       for (const x of this._segmentCopies(ENV_SEGMENTS.drifts, scroll, 1.0, 0)) {
         this._points(this.env.driftSparkles, m4TRS(x, 0, 0),
-          { twinkle: true, additive: true, alpha: 0.75 });
+          { twinkle: true, additive: true, alpha: 0.40 });
       }
     }
 
@@ -939,8 +943,8 @@ export class GlRenderer {
       const bobS = 1 + Math.sin(f.phase * 2) * 0.035;
       if (f.type === 'golden' || f.type === 'star') {
         const pulse = 0.8 + 0.2 * Math.sin(time * 5 + f.phase);
-        this._glow(f.x, fy, -14, f.r * 4.6 * pulse,
-          f.type === 'golden' ? '#ffd94d' : '#ffe95e', 0.75);
+        this._glow(f.x, fy, -14, f.r * 3.4 * pulse,
+          f.type === 'golden' ? '#ffd94d' : '#ffe95e', 0.45);
       }
       if (quality > 0.45) {
         const alt = Math.max(0.1, 1 - fy / (H * 0.9));
@@ -959,8 +963,10 @@ export class GlRenderer {
     this._drawSnake(scene, Y, groundY);
 
     // ---- foreground depth (drifts low, boughs high; center stays clear)
-    layer(this.env.foregroundDrifts, ENV_SEGMENTS.foreground, 1.55, 190, 6);
-    layer(this.env.foregroundBoughs, ENV_SEGMENTS.foreground, 1.55, 190, groundY + H * 0.26);
+    layer(this.env.foregroundDrifts, ENV_SEGMENTS.foreground, 1.55, 190,
+      portrait ? -34 : 6);
+    layer(this.env.foregroundBoughs, ENV_SEGMENTS.foreground, 1.55, 190,
+      groundY + H * (portrait ? 0.38 : 0.26));
 
     // ---- particles, smoke, snow
     this._drawParticles(scene, Y);
@@ -1033,7 +1039,7 @@ export class GlRenderer {
       s.y += s.vy * dt;
       const k = s.life / s.ttl;
       list.push([s.x, s.y, s.z,
-        s.steam ? [0.92, 0.97, 1, (1 - k) * 0.5] : [0.62, 0.66, 0.74, (1 - k) * 0.42],
+        s.steam ? [0.85, 0.92, 1, (1 - k) * 0.30] : [0.55, 0.60, 0.70, (1 - k) * 0.30],
         s.size * (1 + k * 1.7)]);
     }
     if (list.length) this._points(list, m4Identity(), { alpha: 1 });
@@ -1064,7 +1070,7 @@ export class GlRenderer {
     }
     if (scene.invincible) {
       const pulse = 0.8 + 0.2 * Math.sin(scene.time * 9);
-      this._glow(headX, headY, -16, r * 7.5 * pulse, '#ffe95e', 0.8);
+      this._glow(headX, headY, -16, r * 5.5 * pulse, '#ffe95e', 0.5);
     }
     // Tube body from Verlet points.
     const pts = snake.points.map((p) => ({ x: p.x, y: Y(p.y) }));
@@ -1279,8 +1285,8 @@ export class GlRenderer {
       if (f.x < 0) f.x += 1;
       const sway = Math.sin(scene.time * 1.6 + f.ph) * 12;
       list.push([-210 + f.x * spanX + sway, -30 + f.y * spanY, f.z,
-        [1, 1, 1, 0.55 + (f.z + 520) / 760 * 0.45], f.size]);
+        [1, 1, 1, 0.28 + (f.z + 560) / 560 * 0.30], f.size]);
     }
-    if (list.length) this._points(list, m4Identity(), { alpha: 0.95 });
+    if (list.length) this._points(list, m4Identity(), { alpha: 0.80 });
   }
 }

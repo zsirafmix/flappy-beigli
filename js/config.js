@@ -35,7 +35,7 @@ export const CONFIG = {
   graphics3d: {
     enabled: true,        // WebGL 3D renderer; false = Canvas 2D graphics
     maxPixelRatio: 2,     // DPR cap (adaptive quality lowers it further)
-    snowCount: 650,       // 3D snowfall flakes at full quality
+    snowCount: 380,       // 3D snowfall flakes at full quality
   },
   difficulty: {
     startSpeed: 185,        // px/s scroll speed
