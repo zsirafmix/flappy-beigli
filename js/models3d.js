@@ -325,6 +325,26 @@ export function primStar(R = 1, depth = 0.35, inner = 0.48, points = 5) {
   }
   return { pos: g.pos, nor: g.nor, uv: g.uv, idx: g.idx };
 }
+// Extruded heart outline (parametric curve), glossy pickup shape.
+// Outline fits roughly x[-1,1], y[-0.95,0.75]; depth along Z.
+export function primHeart(depth = 0.44, seg = 36) {
+  const g = new Geo();
+  const ring = [];
+  for (let i = 0; i < seg; i++) {
+    const t = (i / seg) * Math.PI * 2;
+    const x = 16 * Math.pow(Math.sin(t), 3);
+    const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+    ring.push([x / 17, y / 17]);
+  }
+  const zf = depth / 2, zb = -depth / 2, cy = -0.05;
+  for (let i = 0; i < seg; i++) {
+    const p = ring[i], q = ring[(i + 1) % seg];
+    g.tri([0, cy, zf], [p[0], p[1], zf], [q[0], q[1], zf]);
+    g.tri([0, cy, zb], [q[0], q[1], zb], [p[0], p[1], zb]);
+    g.quad([p[0], p[1], zb], [q[0], q[1], zb], [q[0], q[1], zf], [p[0], p[1], zf]);
+  }
+  return { pos: g.pos, nor: g.nor, uv: g.uv, idx: g.idx };
+}
 export function primLathe(profile, seg = 16) {
   // profile: [[radius, y], ...] bottom -> top, revolved around Y.
   const pos = [], nor = [], uv = [], idx = [];
@@ -567,7 +587,7 @@ export function buildObstacleModel(type, width, height, seed) {
         m4TRS(0, y + r, 0, 0, 0, 0, r, r * 1.04, r * 0.92), col);
       // Glossy highlight blob + snow cap
       emis().add(sphere, m4TRS(-r * 0.38, y + r * 1.42, r * 0.72, 0, 0, 0, r * 0.16, r * 0.22, r * 0.08), '#ffffff');
-      solid().add(sphere, m4TRS(0, y + r * 1.86, 0, 0, 0, 0, r * 0.55, r * 0.20, r * 0.5), '#a9c3de');
+      solid().add(sphere, m4TRS(0, y + r * 1.86, 0, 0, 0, 0, r * 0.55, r * 0.20, r * 0.5), '#c3d8ec');
       solid('metal', { spec: 0.8, shininess: 36 }).add(cyl,
         m4TRS(0, y + r * 2.02, 0, 0, 0, 0, r * 0.30, r * 0.30, r * 0.30), '#c9a227');
       solid().add(cyl, m4TRS(0, y + r * 2.02 + w * 0.22, 0, 0, 0, 0, 1.6, w * 0.44, 1.6), '#8a93a6');
@@ -595,7 +615,7 @@ export function buildObstacleModel(type, width, height, seed) {
         solid().add(sphere, m4TRS(0, y + bh + w * 0.03, 0, 0, 0, 0, w * 0.09), '#ffffff');
       }
       // Snow on lid edges
-      solid().add(box, m4TRS(0, y + bh * 1.005, 0, 0, rot, 0, bw * 0.7, 3.5, bw * 0.6), '#a9c3de');
+      solid().add(box, m4TRS(0, y + bh * 1.005, 0, 0, rot, 0, bw * 0.7, 3.5, bw * 0.6), '#c3d8ec');
       y += bh; i++;
     }
   } else if (type === 'gingerbread') {
@@ -710,7 +730,7 @@ export function buildObstacleModel(type, width, height, seed) {
     }
     // Snow ledges down the column
     for (let y = w * 1.1; y < H; y += w * 1.15) {
-      solid().add(box, m4TRS(0, y, bw * 0.30, 0, 0, 0, bw * 0.96, 5, bw * 0.30), '#a9c3de');
+      solid().add(box, m4TRS(0, y, bw * 0.30, 0, 0, 0, bw * 0.96, 5, bw * 0.30), '#c3d8ec');
     }
     // Icicles under the cap rim
     for (let i = 0; i < 5; i++) {
@@ -733,7 +753,7 @@ export function buildObstacleModel(type, width, height, seed) {
       emis().add(sphere, m4TRS(ix, w * 0.30 + len * 0.02, w * 0.30, 0, 0, 0, 2.2), '#dff6ff');
     }
     // Snow cap where icicles root
-    solid().add(box, m4TRS(0, w * 0.62, 0, 0, 0, 0, w * 1.0, w * 0.30, w * 0.86), '#a9c3de');
+    solid().add(box, m4TRS(0, w * 0.62, 0, 0, 0, 0, w * 1.0, w * 0.30, w * 0.86), '#c3d8ec');
     for (let y = w * 1.6; y < H; y += w * 1.3) {
       ice().add(cone, m4TRS((rnd() - 0.5) * w * 0.5, y, w * 0.34, Math.PI, 0, 0, w * 0.09, w * 0.7, w * 0.09), '#cdefff');
     }
@@ -768,7 +788,17 @@ export function buildFoodModel(type, def) {
   const torus = primTorus(1, 0.14, 16, 7), cone = primCone(1, 1, 10);
   const solid = (k = 'solid', m = {}) => mb.part(k, m);
 
-  if (type === 'star') {
+  if (type === 'heart') {
+    // Glossy red heart: main extrusion, lighter inset face, white highlight.
+    mb.part('heart', { emissive: 0.32, spec: 0.95, shininess: 55 }).add(
+      primHeart(0.46), m4TRS(0, 0.02, 0), '#e63946');
+    mb.part('heartFace', { emissive: 0.38, spec: 0.9, shininess: 60 }).add(
+      primHeart(0.20), m4TRS(0, 0.04, 0.20, 0, 0, 0, 0.78, 0.78, 1), '#ff5d7e');
+    solid('shine', { emissive: 0.85, spec: 1, shininess: 80 }).add(sphere,
+      m4TRS(-0.34, 0.38, 0.34, 0, 0, -0.5, 0.20, 0.11, 0.06), '#ffffff');
+    solid('shine', { emissive: 0.7 }).add(sphere,
+      m4TRS(-0.16, 0.52, 0.34, 0, 0, 0, 0.07, 0.07, 0.05), '#fff0f3');
+  } else if (type === 'star') {
     mb.part('star', { emissive: 0.75, spec: 0.6, shininess: 30 }).add(
       primStar(1.05, 0.42, 0.48), m4TRS(0, 0, 0), def.color);
     for (const s of [-1, 1]) {
@@ -886,13 +916,13 @@ export function buildEnvironment() {
     const cone = primCone(1, 1, 7);
     for (let row = 0; row < 2; row++) {
       const z = row === 0 ? -190 : 0;
-      const base = row === 0 ? '#223c5e' : '#1b3252';
+      const base = row === 0 ? '#33567f' : '#2a4a73';
       let x = -200;
       while (x < ENV_SEGMENTS.mountains + 200) {
         const wdt = 420 + rnd() * 380, hgt = (row === 0 ? 380 : 300) + rnd() * 190;
         mb.part('solid').add(cone, m4TRS(x + wdt / 2, hgt / 2 - 14, z, 0, rnd() * 3, 0, wdt / 2, hgt, wdt * 0.30),
-          (lx, ly) => (ly > 0.34 ? mixCol('#7e9cc0', '#c7d9ec', Math.min(1, (ly - 0.34) * 2.2))
-            : mixCol(base, '#35557e', Math.max(0, ly + 0.5) * 0.7)));
+          (lx, ly) => (ly > 0.34 ? mixCol('#9dbfdd', '#dbe9f6', Math.min(1, (ly - 0.34) * 2.2))
+            : mixCol(base, '#4a6f9c', Math.max(0, ly + 0.5) * 0.7)));
         x += wdt * (0.62 + rnd() * 0.25);
       }
     }
@@ -926,12 +956,12 @@ export function buildEnvironment() {
       mb.part('solid').add(box, m4TRS(x + hw / 2, hh / 2, z, 0, 0, 0, hw, hh, hd), wall);
       mb.part('solid').add(prism, m4TRS(x + hw / 2, hh + hh * 0.26, z, 0, 0, 0, hw * 1.14, hh * 0.52, hd * 1.12), roof);
       // Snow on roof ridge
-      mb.part('solid').add(box, m4TRS(x + hw / 2, hh + hh * 0.52 + 2, z, 0, 0, 0, 12, 6, hd * 1.05), '#a9c3de');
+      mb.part('solid').add(box, m4TRS(x + hw / 2, hh + hh * 0.52 + 2, z, 0, 0, 0, 12, 6, hd * 1.05), '#c3d8ec');
       // Chimney
       const chx = x + hw * (0.24 + rnd() * 0.5);
       mb.part('brick', { tex: 'brick' }).add(box,
         m4TRS(chx, hh + hh * 0.52, z, 0, 0, 0, 17, 44, 17), '#ffffff');
-      mb.part('solid').add(box, m4TRS(chx, hh + hh * 0.52 + 23, z, 0, 0, 0, 21, 5, 21), '#a9c3de');
+      mb.part('solid').add(box, m4TRS(chx, hh + hh * 0.52 + 23, z, 0, 0, 0, 21, 5, 21), '#c3d8ec');
       // Windows (emissive) + door + wreath
       const cols = Math.max(2, Math.floor(hw / 38)), rows = hh > 104 ? 2 : 1;
       for (let cxI = 0; cxI < cols; cxI++) for (let ry = 0; ry < rows; ry++) {
@@ -996,7 +1026,7 @@ export function buildEnvironment() {
     for (let x = -80; x < ENV_SEGMENTS.foreground + 80; x += 150 + rnd() * 190) {
       const r = 90 + rnd() * 130;
       drifts.part('solid').add(sphere, m4TRS(x, -r * 0.30, 0, 0, rnd() * 3, 0, r, r * 0.62, r * 0.6),
-        (lx, ly, lz, nx, ny) => mixCol('#55779e', '#7d9cbd', 0.3 + ny * 0.55));
+        (lx, ly, lz, nx, ny) => mixCol('#7496ba', '#9dbfdd', 0.3 + ny * 0.55));
     }
     out.foregroundDrifts = drifts.build();
     const boughs = new ModelBuilder();
@@ -1021,7 +1051,7 @@ export function buildEnvironment() {
       const r = 46 + rnd() * 80;
       if (Math.abs(z) < 46) continue; // keep the gameplay lane clean
       mb.part('solid').add(sphere, m4TRS(x, -r * 0.30, z, 0, rnd() * 3, 0, r, r * 0.34, r * 0.55),
-        (lx, ly, lz, nx, ny) => mixCol('#6d8db1', '#93aecb', 0.35 + ny * 0.5));
+        (lx, ly, lz, nx, ny) => mixCol('#87a9c9', '#b3cbe2', 0.35 + ny * 0.5));
     }
     for (let i = 0; i < 130; i++) {
       sparkles.push([rnd() * ENV_SEGMENTS.drifts, 1.5, -230 + rnd() * 420, '#dcecff', 3 + rnd() * 3]);

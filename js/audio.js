@@ -57,6 +57,12 @@ export class GameAudio {
   rankUp() { if (this.sfxOn && this.ensure()) [523, 659, 784, 1046].forEach((f, i) => this.tone({ freq: f, dur: 0.16, type: 'triangle', vol: 0.22, when: i * 0.09 })); }
   newRecord() { if (this.sfxOn && this.ensure()) [659, 784, 988, 1318, 1568].forEach((f, i) => this.tone({ freq: f, dur: 0.22, type: 'triangle', vol: 0.24, when: i * 0.11 })); }
   power() { if (this.sfxOn && this.ensure()) this.tone({ freq: 600, end: 1400, dur: 0.25, type: 'sine', vol: 0.2 }); }
+  heart() { // warm two-note chime + sparkle for the life pickup
+    if (!this.sfxOn || !this.ensure()) return;
+    this.tone({ freq: 659, dur: 0.16, type: 'triangle', vol: 0.26 });
+    this.tone({ freq: 880, dur: 0.24, type: 'triangle', vol: 0.26, when: 0.10 });
+    this.tone({ freq: 1318, dur: 0.30, type: 'sine', vol: 0.14, when: 0.20 });
+  }
 
   // Original, simple Christmas-ish loop (own melody, sleigh-bell ticks).
   startMusic() {

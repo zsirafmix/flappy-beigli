@@ -36,6 +36,10 @@ export class UI {
     $('btn-share').addEventListener('click', () => this.cb.onShare());
     $('btn-menu').addEventListener('click', () => this.cb.onMenu());
     $('panel-close').addEventListener('click', () => this.hidePanel());
+    // Tap on the dim backdrop (outside the card) also closes the panel.
+    this.els.panel.addEventListener('pointerdown', (e) => {
+      if (e.target === this.els.panel) this.hidePanel();
+    });
     $('btn-submit-score').addEventListener('click', () => this.submitScore());
     $('go-name').addEventListener('keydown', (e) => {
       e.stopPropagation();
@@ -87,7 +91,7 @@ export class UI {
     const t = (k) => this.i18n.t(k);
     this.els.hudScore.textContent = `${t('score')}: ${score}`;
     if (this.els.hudLives) {
-      if (this._lastLives !== undefined && lives < this._lastLives) {
+      if (this._lastLives !== undefined && lives !== this._lastLives) { // pop on loss AND heart gain
         this.els.hudLives.classList.remove('heart-pop'); void this.els.hudLives.offsetWidth;
         this.els.hudLives.classList.add('heart-pop');
       }

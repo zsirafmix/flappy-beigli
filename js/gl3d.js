@@ -94,25 +94,27 @@ void main() {
   vec3 col;
   if (uSky > 0.5) {
     float h = clamp(normalize(vWorld - uCamPos).y, -0.25, 1.0);
-    vec3 horizon = vec3(0.10, 0.20, 0.38);
-    vec3 mid = vec3(0.05, 0.11, 0.26);
-    vec3 top = vec3(0.01, 0.03, 0.10);
+    // Twilight sky (v1.8.0): noticeably lighter than the v1.6 navy so the
+    // green snake pops, far below the old washed-out white horizon.
+    vec3 horizon = vec3(0.24, 0.42, 0.62);
+    vec3 mid = vec3(0.13, 0.26, 0.48);
+    vec3 top = vec3(0.05, 0.12, 0.28);
     col = mix(horizon, mid, smoothstep(-0.08, 0.34, h));
     col = mix(col, top, smoothstep(0.30, 0.95, h));
     col += vec3(1.0, 0.62, 0.34) * pow(max(0.0, 1.0 - abs(h + 0.02) * 4.0), 3.0) * 0.08;
   } else {
     float diff = max(dot(n, uLightDir), 0.0);
-    vec3 hemi = mix(vec3(0.10, 0.14, 0.24), vec3(0.24, 0.32, 0.48), n.y * 0.5 + 0.5);
+    vec3 hemi = mix(vec3(0.16, 0.22, 0.34), vec3(0.34, 0.44, 0.60), n.y * 0.5 + 0.5);
     vec3 warmVec = uWarmPos - vWorld;
     float warmDist = length(warmVec);
     float warm = max(dot(n, warmVec / max(warmDist, 1.0)), 0.0) *
       26000.0 / (26000.0 + warmDist * warmDist);
     vec3 halfVec = normalize(uLightDir + viewDir);
     float spec = pow(max(dot(n, halfVec), 0.0), uShininess) * uSpec;
-    float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.14;
+    float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.20;
     col = base.rgb * (hemi + vec3(0.62, 0.70, 0.88) * diff * 0.62 +
       uWarmColor * warm * 0.45) +
-      vec3(0.85, 0.92, 1.0) * spec + vec3(0.55, 0.75, 1.0) * rim * base.rgb;
+      vec3(0.85, 0.92, 1.0) * spec + vec3(1.0, 0.78, 0.45) * rim * base.rgb; // warm rim: separates snake/obstacles from blue bg
     col += uEmissiveColor * uEmissive;
     if (uSparkle > 0.5) {
       vec2 cell = floor(vWorld.xz * 0.55);
@@ -199,12 +201,12 @@ void main() {
   vec3 col;
   if (uSky > 0.5) {
     float h = clamp(normalize(vWorld - uCamPos).y, -0.25, 1.0);
-    col = mix(vec3(0.10, 0.20, 0.38), vec3(0.01, 0.03, 0.10),
+    col = mix(vec3(0.24, 0.42, 0.62), vec3(0.05, 0.12, 0.28),
       smoothstep(-0.08, 0.9, h));
   } else {
     vec3 n = normalize(vNormal);
     float diff = max(dot(n, uLightDir), 0.0);
-    vec3 hemi = mix(vec3(0.12, 0.16, 0.28), vec3(0.26, 0.34, 0.50), n.y * 0.5 + 0.5);
+    vec3 hemi = mix(vec3(0.18, 0.24, 0.36), vec3(0.36, 0.46, 0.62), n.y * 0.5 + 0.5);
     col = base.rgb * (hemi + vec3(0.62, 0.70, 0.88) * diff * 0.60);
     col += uEmissiveColor * uEmissive;
     // Soft tone clamp: highlights roll off instead of clipping to white.
@@ -612,7 +614,7 @@ export class GlRenderer {
         ground.pos.push(x, y, z);
         ground.nor.push(0, 1, 0);
         const shadeMix = 0.5 + Math.sin(x * 0.006 + z * 0.01) * 0.16;
-        const c = mixCol('#5f7fa6', '#8fb0d0', shadeMix);
+        const c = mixCol('#7d9fc2', '#aecbe4', shadeMix);
         ground.col.push(c[0], c[1], c[2], 1);
         ground.uv.push(i / nx * 8, j / nz * 4);
       }
@@ -853,7 +855,7 @@ export class GlRenderer {
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
-    gl.clearColor(0.02, 0.05, 0.12, 1);
+    gl.clearColor(0.08, 0.16, 0.32, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.lit.prog);
     const U = this.lit.uniform;
@@ -862,8 +864,8 @@ export class GlRenderer {
     gl.uniform3f(U.uLightDir, 0.42, 0.78, 0.46);
     gl.uniform3f(U.uWarmPos, W * 0.72, 70, 190);
     gl.uniform3f(U.uWarmColor, 1.0, 0.62, 0.30);
-    gl.uniform3f(U.uFogColor, 0.07, 0.13, 0.26);
-    gl.uniform1f(U.uFogDensity, 0.00016);
+    gl.uniform3f(U.uFogColor, 0.18, 0.32, 0.50);
+    gl.uniform1f(U.uFogDensity, 0.00013); // lighter fog colour, less of it: no white wash
 
     // ---- sky, stars, aurora, moon
     gl.depthMask(false);
@@ -940,11 +942,12 @@ export class GlRenderer {
       const fy = Y(f.bobY);
       const model = this._foodModel(f.type, f.def);
       const spin = Math.sin(f.phase * 0.7) * 0.5;
-      const bobS = 1 + Math.sin(f.phase * 2) * 0.035;
-      if (f.type === 'golden' || f.type === 'star') {
+      const bobS = 1 + Math.sin(f.phase * 2) * (f.type === 'heart' ? 0.09 : 0.035); // heartbeat pulse
+      if (f.type === 'golden' || f.type === 'star' || f.type === 'heart') {
         const pulse = 0.8 + 0.2 * Math.sin(time * 5 + f.phase);
         this._glow(f.x, fy, -14, f.r * 3.4 * pulse,
-          f.type === 'golden' ? '#ffd94d' : '#ffe95e', 0.45);
+          f.type === 'heart' ? '#ff5d7e' : f.type === 'golden' ? '#ffd94d' : '#ffe95e',
+          f.type === 'heart' ? 0.40 : 0.45);
       }
       if (quality > 0.45) {
         const alt = Math.max(0.1, 1 - fy / (H * 0.9));

@@ -462,7 +462,7 @@ export class Background {
     if (!this.vignette) {
       const g = ctx.createRadialGradient(W / 2, H * 0.46, Math.min(W, H) * 0.42, W / 2, H * 0.52, Math.max(W, H) * 0.78);
       g.addColorStop(0, 'rgba(6,12,28,0)');
-      g.addColorStop(1, 'rgba(6,12,28,.42)');
+      g.addColorStop(1, 'rgba(6,12,28,.30)');
       this.vignette = g;
     }
     ctx.fillStyle = this.vignette; ctx.fillRect(0, 0, W, H);

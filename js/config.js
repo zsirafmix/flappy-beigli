@@ -1,7 +1,7 @@
 // Flappy Beigli – central configuration.
 // Tune gameplay here; no other file needs to change for balancing.
 export const CONFIG = {
-  version: '1.7.0',
+  version: '1.8.0',
   // Public leaderboard backend: Supabase (free tier, EU Frankfurt), table
   // public.scores, RLS = anon SELECT + INSERT only. The publishable key is
   // public by design — it only grants what RLS allows (see README
@@ -36,7 +36,16 @@ export const CONFIG = {
     waveAmplitude: 260,     // sideways/vertical undulation force
     waveFrequency: 6.5,
   },
-  lives: { start: 5, invincibleSeconds: 2 }, // hearts per run + post-hit grace
+  lives: { start: 5, max: 5, invincibleSeconds: 2 }, // hearts per run + post-hit grace
+  // Red heart pickups: +1 life up to lives.max; at full lives +10 points.
+  heartPickup: {
+    firstAfterSec: 18,        // first heart appears around this run time
+    intervalMinSec: 26,       // then every 26-42 s (more likely when hurt:
+    intervalMaxSec: 42,       //   at full lives only chanceWhenFull spawn)
+    chanceWhenFull: 0.35,
+    radius: 19,
+    fullLifePoints: 10,
+  },
   graphics3d: {
     enabled: true,        // WebGL 3D renderer; false = Canvas 2D graphics
     maxPixelRatio: 2,     // DPR cap (adaptive quality lowers it further)
@@ -72,12 +81,15 @@ export const FOODS = {
   soda:     { points: 0,   massPct: 0,    weight: 5,  radius: 17, color: '#7fd4ff', filling: '#eaf9ff', effect: 'burp' },
   tea:      { points: 0,   massPct: -0.18, weight: 5, radius: 18, color: '#8fe3a8', filling: '#2f7d4f', effect: 'slim' },
   star:     { points: 50,  massPct: 0,    weight: 3,  radius: 20, color: '#ffe95e', filling: '#ffb703', effect: 'invincible', effectSeconds: 5 },
+  // Heart pickup: weight 0 = never from the food table; game.js spawns it
+  // on its own timer (CONFIG.heartPickup). +1 life (max 5) or +10 points.
+  heart:    { points: 0,   massPct: 0,    weight: 0,  radius: 19, color: '#e63946', filling: '#ff8fa3', effect: 'heart' },
 };
 
 // Characters: unlock conditions are checked against lifetime stats.
 // Add a character by adding an entry here + locale name; drawing is parametric.
 export const CHARACTERS = [
-  { id: 'classic', body: '#57c84c', belly: '#d9f7b2', accessory: 'santa', unlock: null },
+  { id: 'classic', body: '#35d93f', belly: '#f4ffd2', accessory: 'santa', unlock: null },
   { id: 'crimson', body: '#e05252', belly: '#ffd9c2', accessory: 'scarf', unlock: { stat: 'totalBeigli', value: 25 } },
   { id: 'frost',   body: '#4db8e8', belly: '#e3f7ff', accessory: 'earmuffs', unlock: { stat: 'bestScore', value: 300 } },
   { id: 'royal',   body: '#9b5de5', belly: '#f1e4ff', accessory: 'crown', unlock: { stat: 'maxMassKg', value: 8 } },

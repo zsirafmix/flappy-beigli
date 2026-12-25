@@ -68,7 +68,13 @@ stage.addEventListener('pointerdown', (e) => {
 window.addEventListener('pointerup', () => { pointerHeld = false; });
 window.addEventListener('pointercancel', () => { pointerHeld = false; });
 // Prevent scroll / zoom / selection / context menu on the play area.
-stage.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+stage.addEventListener('touchmove', (e) => {
+  // Panels/cards must scroll natively (leaderboard list!): only the play
+  // area blocks touchmove. Blocking it here was why the leaderboard list
+  // could not be scrolled on phones.
+  if (e.target.closest('.panel, .menu-card, .over-card')) return;
+  e.preventDefault();
+}, { passive: false });
 stage.addEventListener('contextmenu', (e) => e.preventDefault());
 stage.addEventListener('dblclick', (e) => e.preventDefault());
 
@@ -84,6 +90,8 @@ window.addEventListener('keydown', (e) => {
     if (game.state === 'ready' || game.state === 'playing') game.flap();
     else if (game.state === 'menu') game.start(ui.els.modeSelect.value);
     else if (game.state === 'over') game.start(game.mode);
+  } else if (e.code === 'Escape' && !document.getElementById('panel').classList.contains('hidden')) {
+    ui.hidePanel(); // Esc closes leaderboard/rules/settings panel first
   } else if (e.code === 'KeyP' || e.code === 'Escape') {
     if (game.state === 'playing' || game.state === 'paused') game.pause();
   } else if (e.code === 'Enter' && game.state === 'menu') {

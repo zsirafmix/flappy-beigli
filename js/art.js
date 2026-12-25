@@ -8,14 +8,14 @@ export const PAL = {
   ink: 'rgba(18,38,52,.55)',          // universal outline
   inkSoft: 'rgba(18,38,52,.28)',
   moon: '#fdf3cf', moonShade: '#e8d9a8',
-  skyTop: '#0b1730', skyMid: '#1d3560', skyLow: '#3a5f8c', horizon: '#6f97bd',
+  skyTop: '#1c3a66', skyMid: '#2f5688', skyLow: '#4f7dab', horizon: '#8fb4d4', // twilight (v1.8.0)
   auroraA: 'rgba(84,255,190,', auroraB: 'rgba(120,160,255,',
-  mountainFar: '#33507c', mountainNear: '#27456e', snowCap: '#eef7ff',
+  mountainFar: '#476f9e', mountainNear: '#3a5f8c', snowCap: '#f2f8ff',
   pineFar: '#1c4a3a', pineNear: '#14532d', pineLight: '#2e7d4f',
   houseWall: ['#5d4a6e', '#6e5468', '#4f5878', '#71584a'],
   roof: '#7c3542', roofDark: '#5f2833',
   windowWarm: '#ffd97a', windowHot: '#fff0b8', windowDark: '#2c3550',
-  snow: '#d7e7f5', snowShade: '#aecbe6', snowDeep: '#84a9cc',
+  snow: '#e8f3fc', snowShade: '#c3daf0', snowDeep: '#9dbfdd',
   gold: '#ffb703', goldLight: '#ffe29a', red: '#d62828', redDark: '#9d1b2e',
   cream: '#fff3d6', crust: '#b5793b', crustDark: '#8a5a2b',
   bulb: ['#ef476f', '#ffd60a', '#4cc9f0', '#80ed99', '#ff9f5a'],

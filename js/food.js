@@ -2,10 +2,10 @@
 // Each type is rendered once to an offscreen canvas (supersampled) and then
 // blitted with bob/rotation; steam, smoke, glow and bubbles animate on top.
 import { CONFIG, FOODS } from './config.js';
-import { PAL, shade, mix, alpha, ellipse, circle, starPath, roundRect, cachedSprite, drawGlow, outline, rngFrom } from './art.js';
+import { PAL, shade, mix, alpha, ellipse, circle, starPath, heartPath, roundRect, cachedSprite, drawGlow, outline, rngFrom } from './art.js';
 
 export function pickFoodType(rng, chaos = false) {
-  const entries = Object.entries(FOODS).map(([id, f]) => [
+  const entries = Object.entries(FOODS).filter(([, f]) => f.weight > 0).map(([id, f]) => [
     id, chaos && f.effect ? f.weight * 2.2 : f.weight,
   ]);
   const total = entries.reduce((s, [, w]) => s + w, 0);
@@ -19,13 +19,28 @@ function foodSprite(type, def) {
   return cachedSprite(`food:${type}`, SPR, SPR, (ctx) => {
     ctx.translate(SPR / 2, SPR / 2);
     const r = SPR / 2 - 7;
-    if (type === 'star') drawStar(ctx, r, def);
+    if (type === 'heart') drawHeart(ctx, r, def);
+    else if (type === 'star') drawStar(ctx, r, def);
     else if (type === 'soda') drawSoda(ctx, r, def);
     else if (type === 'tea') drawTea(ctx, r, def);
     else drawBeigli(ctx, r, type, def);
   }, 2);
 }
 
+function drawHeart(ctx, r, def) {
+  // Glossy red heart with darker rim, pink inset and white highlight.
+  ctx.fillStyle = 'rgba(24,44,74,.25)'; ellipse(ctx, r * 0.06, r * 0.92, r * 0.72, r * 0.16); ctx.fill();
+  const g = ctx.createRadialGradient(-r * 0.35, -r * 0.45, r * 0.15, 0, 0, r * 1.35);
+  g.addColorStop(0, '#ff8fa3'); g.addColorStop(0.45, def.color); g.addColorStop(1, '#a4133c');
+  ctx.fillStyle = g; heartPath(ctx, 0, r * 0.08, r * 0.92); ctx.fill();
+  outline(ctx, 2.6, 'rgba(120,10,40,.65)');
+  ctx.fillStyle = 'rgba(255,143,163,.55)';
+  heartPath(ctx, 0, r * 0.02, r * 0.66); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ellipse(ctx, -r * 0.38, -r * 0.42, r * 0.24, r * 0.13, -0.55); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  circle(ctx, -r * 0.18, -r * 0.58, r * 0.07); ctx.fill();
+}
 function drawStar(ctx, r, def) {
   const g = ctx.createRadialGradient(-r * 0.3, -r * 0.4, 2, 0, 0, r * 1.25);
   g.addColorStop(0, '#fff7ae'); g.addColorStop(0.55, def.color); g.addColorStop(1, '#f0a202');
@@ -227,9 +242,11 @@ export class FoodItem {
   draw(ctx, time, quality = 1) {
     const r = this.r, y = this.bobY;
     // Glow / pulse for special items (cached glow sprite, no shadowBlur)
-    if (this.type === 'golden' || this.type === 'star') {
+    if (this.type === 'golden' || this.type === 'star' || this.type === 'heart') {
       const pulse = 0.75 + 0.25 * Math.sin(time * 5 + this.phase);
-      drawGlow(ctx, this.x, y, r * 2.6 * pulse, this.type === 'golden' ? '#ffd94d' : '#ffe95e', 0.85);
+      drawGlow(ctx, this.x, y, r * 2.6 * pulse,
+        this.type === 'heart' ? '#ff5d7e' : this.type === 'golden' ? '#ffd94d' : '#ffe95e',
+        this.type === 'heart' ? 0.75 : 0.85);
       if (quality > 0.5) { // orbiting sparkles
         ctx.fillStyle = 'rgba(255,247,174,.95)';
         for (let i = 0; i < 3; i++) {
@@ -244,12 +261,12 @@ export class FoodItem {
     ctx.save();
     ctx.translate(this.x, y);
     ctx.rotate(Math.sin(this.phase) * 0.10);
-    const squash = 1 + Math.sin(this.phase * 2) * 0.025;
+    const squash = 1 + Math.sin(this.phase * 2) * (this.type === 'heart' ? 0.085 : 0.025); // heartbeat
     ctx.scale(scale * squash, scale / squash);
     ctx.drawImage(spr.canvas, -SPR / 2, -SPR / 2, SPR, SPR);
     ctx.restore();
     // Animated overlays in world space
-    if (this.type === 'tea' || (this.type !== 'soda' && this.type !== 'star' && this.type !== 'burnt')) {
+    if (this.type === 'tea' || (this.type !== 'soda' && this.type !== 'star' && this.type !== 'burnt' && this.type !== 'heart')) {
       this.steam(ctx, y - r * 0.95, time, this.type === 'tea' ? 2 : 1, 'rgba(255,255,255,.65)');
     }
     if (this.type === 'burnt') this.steam(ctx, y - r * 0.85, time, 2, 'rgba(70,70,80,.65)', true);

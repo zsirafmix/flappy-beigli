@@ -151,6 +151,7 @@ export class Game {
     this.spawnIn = Math.max(W * 0.55, CONFIG.layout.obstacleSpacing * 1.15); this.lastGapCenter = H * 0.45;
     this.effects = { light: 0, invincible: 0 };
     this.lives = CONFIG.lives.start; this.livesLost = 0;
+    this.heartTimer = CONFIG.heartPickup.firstAfterSec; // first heart pickup
     this.hitInvincible = 0; this.shake = 0; this.flash = 0;
     this.groundLock = false; // no second ground life-loss until airborne again
     this.chaosGravity = 1; this.chaosTimer = 5;
@@ -193,6 +194,7 @@ export class Game {
   spawnObstacle() {
     const modeCfg = CONFIG.modes[this.mode];
     const gap = fairGap(this.snake.radius, this.beigli, modeCfg.gapBonus);
+    this.lastGapHeight = gap;
     // Climb budget: what the current (mass-weakened) flap can cover in time.
     const ps = CONFIG.layout.physicsScale;
     const impulse = Math.max(CONFIG.physics.minFlapImpulse * ps,
@@ -215,12 +217,44 @@ export class Game {
     }
   }
 
+  // Red heart pickup: +1 life up to the cap; at full lives +10 points so
+  // collecting one never feels wasted. Spawned on its own timer (step()),
+  // on a reachable line near the current gap, sometimes near its edge.
+  spawnHeart() {
+    const gap = this.lastGapHeight || CONFIG.difficulty.baseGap;
+    const risky = this.rng() < 0.30;
+    const y = risky
+      ? this.lastGapCenter + (this.rng() < 0.5 ? -1 : 1) * Math.max(0, gap / 2 - 34)
+      : clamp(this.lastGapCenter + (this.rng() * 2 - 1) * gap * 0.26, 60, H - GROUND - 50);
+    this.foods.push(new FoodItem('heart', W + 130 * CONFIG.layout.entityScale, y));
+  }
+  collectHeart(food) {
+    food.eaten = true;
+    const max = CONFIG.lives.max ?? CONFIG.lives.start;
+    this.snake.mouthOpen = 1;
+    this.snake.setExpression('happy', 1.1);
+    this.particles.hearts(food.x, food.bobY, false);
+    this.particles.sparkle(food.x, food.bobY);
+    this.audio.heart();
+    if (this.lives < max) {
+      this.lives += 1;
+      this.particles.floatText(food.x, food.bobY - 34, '+1 ❤️', '#ff8fa3', true);
+      this.ui.toast(`❤️ ${this.i18n.t('lifeGained')} ${this.lives} ❤️`, 1500);
+    } else {
+      this.score += CONFIG.heartPickup.fullLifePoints;
+      this.particles.floatText(food.x, food.bobY - 34,
+        `+${CONFIG.heartPickup.fullLifePoints}`, '#ffb3c2', true);
+    }
+    this.updateHud();
+  }
+
   // ---- eating & effects ---------------------------------------------------
   eat(food) {
+    if (food.type === 'heart') return this.collectHeart(food);
     const def = FOODS[food.type], modeCfg = CONFIG.modes[this.mode];
     food.eaten = true;
     this.score += def.points;
-    const isBeigli = !['soda', 'tea', 'star'].includes(food.type);
+    const isBeigli = !['soda', 'tea', 'star', 'heart'].includes(food.type);
     if (isBeigli) this.beigli += 1;
     if (def.massPct) this.snake.grow(def.massPct, def.massPct > 0 ? modeCfg.massGain : 1);
     this.snake.mouthOpen = 1;
@@ -332,7 +366,7 @@ export class Game {
     this.ui.updateHud({
       score: this.score, beigli: this.beigli, massKg: this.snake.massKg,
       distance: this.distance, rankKey: this.rankKey, powerText: powers.join('  '),
-      lives: this.lives, maxLives: CONFIG.lives.start,
+      lives: this.lives, maxLives: CONFIG.lives.max ?? CONFIG.lives.start,
     });
   }
 
@@ -358,6 +392,14 @@ export class Game {
       this.distance += this.speed * dt / (50 * ss); // 50 landscape-px = 1 m, aspect-independent
       this.spawnIn -= this.speed * dt;
       if (this.spawnIn <= 0) { this.spawnObstacle(); this.spawnIn += CONFIG.layout.obstacleSpacing; }
+      // Heart pickups: occasional, much more likely while hurt.
+      this.heartTimer -= dt;
+      if (this.heartTimer <= 0) {
+        const hp = CONFIG.heartPickup;
+        this.heartTimer = hp.intervalMinSec + this.rng() * (hp.intervalMaxSec - hp.intervalMinSec);
+        const max = CONFIG.lives.max ?? CONFIG.lives.start;
+        if (this.lives < max || this.rng() < hp.chanceWhenFull) this.spawnHeart();
+      }
       for (const key of Object.keys(this.effects)) this.effects[key] = Math.max(0, this.effects[key] - dt);
       this.hitInvincible = Math.max(0, this.hitInvincible - dt);
       this.shake = Math.max(0, this.shake - dt); this.flash = Math.max(0, this.flash - dt);
@@ -468,7 +510,7 @@ export class Game {
     this.demoTimer -= dt;
     if (this.demoTimer <= 0) {
       this.demoTimer = 1.5;
-      const types = ['walnut', 'poppy', 'chestnut', 'golden', 'star'];
+      const types = ['walnut', 'poppy', 'chestnut', 'golden', 'star', 'heart'];
       this.demoFoods.push(new FoodItem(types[Math.floor(Math.random() * types.length)], W + 60, targetY + (Math.random() * 60 - 30)));
     }
     for (const f of this.demoFoods) {
