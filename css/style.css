@@ -114,18 +114,32 @@ button.primary:hover { background: linear-gradient(180deg, #f04a58, #c9184a); }
 /* Panel */
 .panel {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: rgba(5, 10, 24, .55); z-index: 5;
+  background: rgba(5, 10, 24, .55); z-index: 5; touch-action: pan-y;
   padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right))
            calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
 }
 .panel-card {
   background: rgba(20, 34, 64, .97); border: 2px solid rgba(255,217,122,.55);
   border-radius: 20px; padding: 18px 22px; width: min(560px, 100%);
-  max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
-  touch-action: pan-y; -webkit-overflow-scrolling: touch; line-height: 1.5;
+  /* Header stays fixed, only the body scrolls: the close button can never
+     scroll off-screen (v1.8.0 leaderboard exit/scroll fix). */
+  max-height: 100%; overflow: hidden; display: flex; flex-direction: column;
+  line-height: 1.5;
 }
-.panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.panel-head button { min-width: 44px; }
+.panel-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  margin-bottom: 10px; flex: none; position: relative; z-index: 2;
+}
+.panel-head h2 { min-width: 0; }
+#panel-close {
+  min-width: 52px; min-height: 52px; flex: none; font-size: 22px; line-height: 1;
+  border-radius: 16px; touch-action: manipulation;
+}
+#panel-body {
+  overflow-y: auto; overscroll-behavior: contain; min-height: 0;
+  touch-action: pan-y; -webkit-overflow-scrolling: touch;
+  padding-right: 2px; scrollbar-gutter: stable;
+}
 .panel-card h3 { margin: 14px 0 6px; color: #ffd97a; }
 .char-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .char-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; }
@@ -330,9 +344,13 @@ select {
 .submit-row button { flex: 0 0 auto; background: linear-gradient(180deg, #2a9d8f, #1d7874); border-color: #a7f3ea; }
 .submit-status { min-height: 1.3em; margin: 6px 0 0; font-weight: 700; color: #cdeffd; font-size: 14px; }
 .go-submit h3 { margin: 10px 0 4px; color: #ffd97a; }
-.lb-controls { display: flex; gap: 8px; margin-bottom: 10px; }
+.lb-controls {
+  display: flex; gap: 8px; margin-bottom: 10px;
+  position: sticky; top: 0; z-index: 1; padding: 4px 0 8px;
+  background: linear-gradient(180deg, rgba(24,40,76,.98), rgba(24,40,76,.92));
+}
 .lb-controls select { flex: 1 1 auto; min-width: 0; }
-.board-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.board-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
 table.lb-board td.lb-name { text-align: left; font-weight: 700; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 table.board tr.own td { background: rgba(255, 217, 122, .22); color: #fff3b0; }
 @media (max-width: 480px) {
