@@ -100,12 +100,13 @@ Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés
   - *Effektek*: 3D részecskék (morzsák, szívek, konfetti, hórobbanás,
     lehelet/izzadság), füst/gőz, fényudvar-sprite-ok; a lebegő pontszámok és
     a HUD éles DOM/2D rétegen maradnak.
-  - *Olvashatóság (v1.6.1)*: sötét karácsonyi éjszaka — mélykék ég és
-    köd, visszafogott világítás lágy tónuskorláttal (nincs fehérre
-    égett hó/hegy/talaj), kevesebb és halványabb hópehely (csak a
-    játéksík mögött), kisebb fényudvarok és fénypontok, álló telefonon
-    alacsonyabbra tett előtér-hóbuckák és feljebb emelt fenyőágak, hogy
-    a kígyó, az akadályok és az ételek jól látszódjanak.
+  - *Olvashatóság (v1.6.1, világosítva v1.8.0)*: alkonyi kékeszöld ég és
+    köd — világosabb a korábbi mélykék éjszakánál, hogy a zöld kígyó
+    (élénkebb zöld test, halvány has, meleg rim-fény) ne olvadjon bele a
+    háttérbe, de messze a régi fehérre égett változattól: visszafogott
+    világítás lágy tónuskorláttal, kevesebb és halványabb hópehely (csak
+    a játéksík mögött), kisebb fényudvarok, álló telefonon alacsonyabbra
+    tett előtér-hóbuckák és feljebb emelt fenyőágak.
   - *Tartalék (fallback)*: ha a WebGL nem elérhető vagy a kontextus elvész,
     a játék automatikusan a korábbi részletes Canvas 2D grafikára vált
     (`js/art.js`, `js/background.js`) — soha nem lesz üres képernyő.
@@ -117,6 +118,14 @@ Mobilon a játékterületen nincs görgetés, nagyítás vagy szövegkijelölés
     így nem jelennek meg fehér négyzetként. Ha a teljes shader egy
     eszközön mégis elhasalna, egyszerűsített tartalék shader tartja
     életben a 3D-t (`?debug3d=1` diagnosztika mutatja).
+- **Szív-életgyűjtés (v1.8.0):** menet közben időnként piros szív (❤️)
+  jelenik meg (első kb. 18 mp után, utána 26–42 mp-enként; sérülten
+  szinte mindig, tele élettel 35% eséllyel). Felszedve +1 élet, legfeljebb
+  5 (`CONFIG.lives.max`); ha már 5 életed van, +10 pontot ad. Hangolás:
+  `CONFIG.heartPickup` a `js/config.js`-ben.
+- **Ranglista panel (v1.8.0):** a fejléc és a nagy ✖ bezárógomb mindig
+  látszik, csak a lista görög (érintéssel is); bezárás ✖ gombbal, a sötét
+  háttérre koppintva vagy Esc-cel.
 - **PWA:** manifest + ikonok (192/512) + verziózott cache-ű service worker,
   relatív útvonalakkal; első betöltés után offline is működik.
 - **Teljesítmény:** fix időlépésű (120 Hz) fizika, képfrissítéstől független
