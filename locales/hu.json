@@ -64,7 +64,7 @@
   "food_soda": "Szódavíz",
   "food_tea": "Emésztést segítő tea",
   "food_star": "Karácsonyi csillag",
-  "rulesText": "Kattintás / szóköz / felfelé nyíl / érintés: szárnycsapás. Minden bejgli hizlal: hosszabb, vastagabb és ügyetlenebb leszel. A diós +5%, a mákos +8%, a gesztenyés +12%, az egész rúd +25% testtömeg. Az aranybejgli könnyít, a csillag sérthetetlenné tesz, a szódavíz böfögés-rakétát ad, a tea fogyaszt, az odaégett bukdácsolást okoz. Kerüld az akadályokat és a földet! 5 életed van (❤️): ütközéskor egyet veszítesz, és rövid sérthetetlenséggel repülsz tovább — csak az ötödik ütközés vet véget a lakomának.",
+  "rulesText": "Kattintás / szóköz / felfelé nyíl / érintés: szárnycsapás. Minden bejgli hizlal: hosszabb, vastagabb és ügyetlenebb leszel. A diós +5%, a mákos +8%, a gesztenyés +12%, az egész rúd +25% testtömeg. Az aranybejgli könnyít, a csillag sérthetetlenné tesz, a szódavíz böfögés-rakétát ad, a tea fogyaszt, az odaégett bukdácsolást okoz. Kerüld az akadályokat és a földet! 5 életed van (❤️): ütközéskor egyet veszítesz, és rövid sérthetetlenséggel repülsz tovább — csak az ötödik ütközés vet véget a lakomának. A piros szív (❤️) +1 életet ad, legfeljebb 5 életed lehet; ha már tele vagy, +10 pontot kapsz érte.",
   "stats": "Statisztika",
   "games": "Játékok",
   "totalBeigli": "Összes bejgli",
@@ -119,5 +119,6 @@
   "lbYourRank": "A helyezésed: #{rank}",
   "lbTop": "Élmezőny",
   "lbDate": "Dátum",
-  "lbQueued": "Beküldésre vár: {count} eredmény"
+  "lbQueued": "Beküldésre vár: {count} eredmény",
+  "lifeGained": "Életet szereztél! Most:"
 }

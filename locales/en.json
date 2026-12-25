@@ -64,7 +64,7 @@
   "food_soda": "Soda water",
   "food_tea": "Digestive tea",
   "food_star": "Christmas star",
-  "rulesText": "Click / space / ArrowUp / tap: flap. Every beigli fattens you: longer, thicker, clumsier. Walnut +5%, poppy +8%, chestnut +12%, whole roll +25% body mass. Golden beigli lightens you, the star makes you invincible, soda gives a burp rocket, tea slims you, burnt beigli makes you tumble. Avoid obstacles and the ground! You have 5 lives (❤️): a hit costs one heart and you fly on briefly invincible — only the fifth hit ends the feast.",
+  "rulesText": "Click / space / ArrowUp / tap: flap. Every beigli fattens you: longer, thicker, clumsier. Walnut +5%, poppy +8%, chestnut +12%, whole roll +25% body mass. Golden beigli lightens you, the star makes you invincible, soda gives a burp rocket, tea slims you, burnt beigli makes you tumble. Avoid obstacles and the ground! You have 5 lives (❤️): a hit costs one heart and you fly on briefly invincible — only the fifth hit ends the feast. A red heart (❤️) gives +1 life, up to 5 lives max; if you are already full, it gives +10 points instead.",
   "stats": "Statistics",
   "games": "Games",
   "totalBeigli": "Total beigli",
@@ -119,5 +119,6 @@
   "lbYourRank": "Your rank: #{rank}",
   "lbTop": "Top players",
   "lbDate": "Date",
-  "lbQueued": "Waiting to submit: {count} result(s)"
+  "lbQueued": "Waiting to submit: {count} result(s)",
+  "lifeGained": "You gained a life! Now:"
 }
